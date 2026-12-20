@@ -483,7 +483,7 @@ static String fallback[] = {
 
     "*vcbLabel.labelString: Measurements",
     "*vcbLabel.alignment: alignment_end",
-    "*vcb.columns: 14",
+    "*vcb.columns: 24",
     NULL
 };
 

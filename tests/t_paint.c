@@ -102,7 +102,7 @@ static void views(const char *name, int n, int bad_ok)
     ed_v3 a, b, d;
     double x, y, sx, sy, o[4 * 64], best, z, v[3];
     int k, i, j, np, last, first, good = 0, bad = 0, lbad = 0, on, e, seen;
-    int r, cbad = 0, cn = 0, ubad = 0;
+    int r, cbad = 0, cn = 0, ubad = 0, mesh;
     char *mark;
 
     ed_md_init(&m);
@@ -145,18 +145,21 @@ static void views(const char *name, int n, int bad_ok)
                 cn++;
             }
         }
-        /* each edge once, at most */
+        /* each edge once, at most (a model of soft edges alone has
+           no batch of them) */
         for (i = 0; i < s.nb && s.b[i].key == 0; i++)
             ;
         memset(mark, 0, (size_t)ms.mesh.ne + 1);
-        ed_pt_edges(p, &s.b[i]);
-        for (i = 0, seen = 1; i <= ed_pt_count(p); i++)
+        mesh = i < s.nb;
+        if (mesh)
+            ed_pt_edges(p, &s.b[i]);
+        for (i = 0, seen = 1; mesh && i <= ed_pt_count(p); i++)
             for (e = ed_pt_edge1(p, i); e >= 0; e = ed_pt_next(p, e))
                 if (e >= ms.mesh.ne || mark[e]++)
                     seen = 0;
         ED_CHECK(seen);
         /* a line under the edges, along one of them: nothing shows */
-        for (i = 0; i < ed_pt_count(p); i++)
+        for (i = 0; mesh && i < ed_pt_count(p); i++)
             for (e = ed_pt_edge1(p, i); e >= 0; e = ed_pt_next(p, e)) {
                 a = ms.mesh.v[ms.mesh.e[2 * e]];
                 b = ms.mesh.v[ms.mesh.e[2 * e + 1]];
