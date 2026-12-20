@@ -1,0 +1,17 @@
+# The eye in a large model: the depth range starts at the nearest thing
+# the view shows, not at the near plane.  With the near plane there were
+# too few depth steps for what is far, and the edges behind a wall (a
+# window's recess, the far windows) showed through it.
+size 800 600
+scene house
+style shaded
+view iso
+extents
+zoom 0.2
+# on the walls beside the windows: no edge of the recess behind
+expect patch 444,184 #767167
+expect patch 445,164 #767167
+expect patch 442,263 #767167
+expect patch 98,83 #ADA597
+expect patch 126,236 #ADA597
+expect patch 677,197 #767167

@@ -807,25 +807,142 @@ static void vgrow(soft *s, int nv)
     s->vi = (ed_i32 *)ed_malloc((size_t)s->capvv * 3 * sizeof(ed_i32));
 }
 
-/* All of v worked out once for this frame, however many faces and edges
-   use a vertex; the depth range of the picture from it and from the nx
-   points x in front of the eye (what a later faces() call draws).
-   keep: the last frame's range stays; returns 0 if it does not hold
-   them. */
-static int view_all(soft *s, const ed_v3 *v, int nv, const ed_v3 *x,
-                    int nx, int keep)
+/* Which of the view's sides (a pixel more) and its near plane the
+   view-space point q is outside of: a bit for each.  The sides are
+   planes through the eye, so this holds behind the eye too. */
+static int outside(const ed_camera *c, const double *q, double tx,
+                   double ty)
+{
+    int o = 0;
+
+    if (q[2] < c->near_d)
+        o |= 1;
+    if (q[0] < -q[2] * tx)
+        o |= 2;
+    if (q[0] > q[2] * tx)
+        o |= 4;
+    if (q[1] < -q[2] * ty)
+        o |= 8;
+    if (q[1] > q[2] * ty)
+        o |= 16;
+    return o;
+}
+
+/* in[0 .. n - 1] (x y z each) cut at the plane p . (x, y, z, 1) >= 0.
+   Returns the points in out; -1: more than max. */
+static int clip_at(const double *in, int n, double *out, int max,
+                   const double p[4])
+{
+    const double *a, *b;
+    double da, db, t;
+    int i, m = 0, j;
+
+    for (i = 0; i < n; i++) {
+        a = in + 3 * i;
+        b = in + 3 * ((i + 1) % n);
+        da = p[0] * a[0] + p[1] * a[1] + p[2] * a[2] + p[3];
+        db = p[0] * b[0] + p[1] * b[1] + p[2] * b[2] + p[3];
+        if (m >= max - 1)
+            return -1;
+        if (da >= 0.0) {
+            for (j = 0; j < 3; j++)
+                out[3 * m + j] = a[j];
+            m++;
+        }
+        if ((da >= 0.0) != (db >= 0.0)) {
+            t = da / (da - db);
+            for (j = 0; j < 3; j++)
+                out[3 * m + j] = a[j] + t * (b[j] - a[j]);
+            m++;
+        }
+    }
+    return m;
+}
+
+static void clgrow(soft *s, int n);
+
+/* Perspective, after the vertices are worked out: the least depth of
+   what the view shows of pb's faces.  The corners in the view; and of
+   each face that leaves the view its outer loop, cut at the view's
+   sides and at the near plane (a hole only takes away).  1e300: nothing
+   of them shows. */
+static double near_shown(soft *s, const ed_pbatch *pb)
 {
     const ed_camera *c = s->cam;
+    double pl[5][4], tx, ty, z = 1e300, *a, *b, *t;
+    const double *q;
+    const int *idx;
+    int p, l, i, j, n, m, k = 0, off = 0, o, all, any;
+
+    tx = (0.5 * c->w + 1.0) / c->focal;
+    ty = (0.5 * c->h + 1.0) / c->focal;
+    memset(pl, 0, sizeof pl);
+    pl[0][2] = 1.0;
+    pl[0][3] = -c->near_d;
+    pl[1][0] = 1.0;
+    pl[2][0] = -1.0;
+    pl[1][2] = pl[2][2] = tx;
+    pl[3][1] = 1.0;
+    pl[4][1] = -1.0;
+    pl[3][2] = pl[4][2] = ty;
+    for (i = 0, q = s->vv; i < pb->nv; i++, q += 6)
+        if (q[2] < z && !outside(c, q, tx, ty))
+            z = q[2];
+    for (p = 0; p < pb->np; p++) {
+        n = pb->llen[k];
+        idx = pb->idx + off;
+        for (l = 0; l < pb->nloop[p]; l++)
+            off += pb->llen[k++];
+        for (i = 0, all = 31, any = 0; i < n; i++) {
+            o = outside(c, s->vv + 6 * idx[i], tx, ty);
+            all &= o;
+            any |= o;
+        }
+        if (all != 0 || any == 0)
+            continue;           /* not in the view; or all of it is */
+        clgrow(s, 2 * n + 32);
+        a = s->cl[0];
+        b = s->cl[1];
+        for (i = 0; i < n; i++)
+            memcpy(a + 3 * i, s->vv + 6 * idx[i], 3 * sizeof(double));
+        for (j = 0, m = n; j < 5 && m > 0; j++) {
+            m = clip_at(a, m, b, s->capcl, pl[j]);
+            t = a;
+            a = b;
+            b = t;
+        }
+        if (m < 0)
+            return c->near_d;   /* (too many corners: the old way) */
+        for (i = 0; i < m; i++)
+            if (a[3 * i + 2] < z)
+                z = a[3 * i + 2];
+    }
+    return z;
+}
+
+/* All of pb's vertices (NULL: none) worked out once for this frame,
+   however many faces and edges use a vertex; the depth range of the
+   picture from them and from its points xv in front of the eye (what a
+   later faces() call draws).  keep: the last frame's range stays;
+   returns 0 if it does not hold them. */
+static int view_all(soft *s, const ed_pbatch *pb, int keep)
+{
+    const ed_camera *c = s->cam;
+    const ed_v3 *v = pb != NULL ? pb->v : NULL;
+    const ed_v3 *x = pb != NULL ? pb->xv : NULL;
     double zmin = 1e300, zmax = -1e300, w0, w1, pad, *q, t[6];
     double gx = c->w + PGUARD, gy = c->h + PGUARD, xm = c->w - 1.0;
-    double ym = c->h - 1.0;
-    int i, among;
+    double ym = c->h - 1.0, tx, ty;
+    int nv = pb != NULL ? pb->nv : 0, nx = pb != NULL ? pb->nxv : 0;
+    int i, among, least = 0, all;
 
     vgrow(s, nv);
     for (i = 0, q = s->vv; i < nv; i++, q += 6) {
         s->vf[i] = (unsigned char)vcalc(s, v[i], q);
-        if (q[2] < zmin)
+        if (q[2] < zmin) {
             zmin = q[2];
+            least = i;
+        }
         if (q[2] > zmax)
             zmax = q[2];
     }
@@ -833,17 +950,34 @@ static int view_all(soft *s, const ed_v3 *v, int nv, const ed_v3 *x,
     s->vn = nv;
     if (nv == 0)
         zmin = zmax = c->ortho ? 0.0 : c->dist;
-    for (i = 0; i < nx; i++)
-        if (vcalc(s, x[i], t) && (c->ortho || t[2] >= c->near_d)) {
-            if (t[2] < zmin)
-                zmin = t[2];
-            if (t[2] > zmax)
-                zmax = t[2];
-        }
     among = !c->ortho && zmin < c->near_d;
     if (keep && among != s->among)
         return 0;
     s->among = among;
+    tx = (0.5 * c->w + 1.0) / c->focal;
+    ty = (0.5 * c->h + 1.0) / c->focal;
+    /* Perspective, and the nearest vertex is not in the view (the eye
+       is in a large model, or near one): the range starts at the
+       nearest thing the view shows.  From the nearest vertex, or the
+       near plane, it has too few steps for what is far away, and edges
+       behind a wall showed through it. */
+    if (!c->ortho && nv > 0 && outside(c, s->vv + 6 * least, tx, ty)) {
+        zmin = near_shown(s, pb);
+        if (zmin > zmax)
+            zmin = zmax > c->near_d ? zmax : c->dist;
+    }
+    /* the points: all, where some of them may show */
+    for (i = 0, all = 31; i < nx && !c->ortho; i++) {
+        ed_cam_to_view(c, x[i], t);
+        all &= outside(c, t, tx, ty);
+    }
+    for (i = 0; i < nx; i++)
+        if (vcalc(s, x[i], t) && (c->ortho || t[2] >= c->near_d)) {
+            if (t[2] < zmin && (c->ortho || all == 0))
+                zmin = t[2];
+            if (t[2] > zmax)
+                zmax = t[2];
+        }
     if (c->ortho) {
         w0 = -zmax;
         w1 = -zmin;
@@ -898,7 +1032,7 @@ static int sw_part(ed_backend *b, const ed_camera *c, const ed_pbatch *pb,
         (pb->nxv > 0) != s->nxv)
         return 0;
     s->cam = c;
-    if (!view_all(s, pb->v, pb->nv, pb->xv, pb->nxv, 1)) {
+    if (!view_all(s, pb, 1)) {
         s->zwide = 1;
         return 0;
     }
@@ -2020,7 +2154,7 @@ static void sw_faces(ed_backend *b, const ed_pbatch *pb)
         return;
     }
     if (!s->vready) {
-        view_all(s, pb->v, pb->nv, pb->xv, pb->nxv, 0);
+        view_all(s, pb, 0);
         s->nxv = pb->nxv > 0;
     }
     s->zready = 1;
@@ -2499,7 +2633,7 @@ static int sw_lines(ed_backend *b, const ed_lbatch *lb)
     }
     if (s->depth) {
         if (!s->zready) {               /* no faces: any range */
-            view_all(s, NULL, 0, NULL, 0, 0);
+            view_all(s, NULL, 0);
             s->zready = 1;
         }
         pt = paint(s, rgb_of[lb->color]);

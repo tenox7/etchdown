@@ -71,6 +71,8 @@
  *   expect oriented    no face turned inside out against a neighbor
  *   expect pixel POS #RRGGBB [TOL]   the picture's color there (TOL 24;
  *                      the best of the 3 x 3 pixels around)
+ *   expect patch POS #RRGGBB [TOL]   ... and of all the 7 x 7 pixels
+ *                      around: no line crosses there
  *   expect closed N    open edges of the exported mesh (0: every solid
  *                      closed)
  *   intersect model|sel|ctx   Intersect Faces with ...
@@ -1208,6 +1210,36 @@ static int run(char *line)
             d = best;
             if (d > tol)
                 fail("pixel is %s, not %s", msg, tok[3]);
+        } else if (strcmp(tok[1], "patch") == 0 && (n == 4 || n == 5)) {
+            /* expect patch POS #RRGGBB [TOL]: all the 7 x 7 pixels */
+            const unsigned char *px, *q;
+            unsigned long want;
+            int pw, ph, tol = n == 5 ? atoi(tok[4]) : 24, d, xx, yy, worst;
+
+            if (!pos(tok[2], &xx, &yy) || tok[3][0] != '#' ||
+                sscanf(tok[3] + 1, "%lx", &want) != 1)
+                return 0;
+            shot(NULL);
+            px = ed_sw_pixels(BE, &pw, &ph);
+            if (xx < 3 || yy < 3 || xx >= pw - 3 || yy >= ph - 3)
+                return 0;
+            worst = -1;
+            for (k = -3; k <= 3; k++)
+                for (i = -3; i <= 3; i++) {
+                    q = px + 3 * ((long)(yy + k) * pw + xx + i);
+                    d = abs(q[0] - (int)((want >> 16) & 0xFF));
+                    if (abs(q[1] - (int)((want >> 8) & 0xFF)) > d)
+                        d = abs(q[1] - (int)((want >> 8) & 0xFF));
+                    if (abs(q[2] - (int)(want & 0xFF)) > d)
+                        d = abs(q[2] - (int)(want & 0xFF));
+                    if (d > worst) {
+                        worst = d;
+                        ed_snprintf(msg, sizeof msg, "#%02X%02X%02X", q[0],
+                                    q[1], q[2]);
+                    }
+                }
+            if (worst > tol)
+                fail("a pixel of the patch is %s, not %s", msg, tok[3]);
         } else if (strcmp(tok[1], "profiles") == 0 && n == 3) {
             ed_ms_build(&MS, &M, HIDDEN, C.hface);
             ed_cam_update(&CAM, W, H);
