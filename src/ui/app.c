@@ -1119,6 +1119,7 @@ static XmString fit(Widget w, const char *text)
 void ed_app_hint(ed_app *a, const char *text)
 {
     XmString s;
+    XEvent ev;
     Arg args[1];
     char buf[512];
     size_t l;
@@ -1138,4 +1139,14 @@ void ed_app_hint(ed_app *a, const char *text)
     XtSetArg(args[0], XmNlabelString, s);
     XtSetValues(a->hint, args, 1);
     XmStringFree(s);
+    /* Xt clears the label now and Motif draws the text at the Expose
+       that follows.  A view that keeps moving draws its next frame
+       first: the line was blank for that long, each time the frame
+       rate changed.  Take the label's own Expose at once. */
+    if (XtIsRealized(a->hint)) {
+        XSync(a->dpy, False);
+        while (XCheckWindowEvent(a->dpy, XtWindow(a->hint), ExposureMask,
+                                 &ev))
+            XtDispatchEvent(&ev);
+    }
 }
