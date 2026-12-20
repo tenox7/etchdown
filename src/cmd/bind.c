@@ -604,12 +604,8 @@ int ed_km_init(ed_keymap *k)
 
     k->n = ed_bind_nactions();
     k->preset = ED_KP_ETCHDOWN;
-    k->b = (ed_combo *)malloc(sizeof(ed_combo) * (size_t)k->n *
-                              ED_BIND_SLOTS);
-    if (k->b == NULL) {
-        k->n = 0;
-        return 0;
-    }
+    k->b = (ed_combo *)ed_malloc(sizeof(ed_combo) * (size_t)k->n *
+                                 ED_BIND_SLOTS);
     for (i = 0; i < k->n * ED_BIND_SLOTS; i++)
         clear(&k->b[i]);
     return 1;
@@ -617,7 +613,7 @@ int ed_km_init(ed_keymap *k)
 
 void ed_km_free(ed_keymap *k)
 {
-    free(k->b);
+    ed_free(k->b);
     k->b = NULL;
     k->n = 0;
 }
@@ -626,10 +622,8 @@ int ed_km_copy(ed_keymap *dst, const ed_keymap *src)
 {
     if (dst->b == NULL || dst->n != src->n) {
         ed_km_free(dst);
-        dst->b = (ed_combo *)malloc(sizeof(ed_combo) * (size_t)src->n *
-                                    ED_BIND_SLOTS);
-        if (dst->b == NULL)
-            return 0;
+        dst->b = (ed_combo *)ed_malloc(sizeof(ed_combo) * (size_t)src->n *
+                                       ED_BIND_SLOTS);
         dst->n = src->n;
     }
     memcpy(dst->b, src->b, sizeof(ed_combo) * (size_t)src->n *
