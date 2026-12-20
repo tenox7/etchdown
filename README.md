@@ -44,7 +44,7 @@ Some later SketchUp patents are still in force. EtchDown does not use what they 
 
 ### Does it open .skp files?
 
-No. Import / Export STL, 3MF or OBJ.
+No. It imports STL. It exports STL, 3MF and OBJ.
 
 ### Does it work with a Spaceball or SpaceMouse?
 
