@@ -10,6 +10,12 @@
 
 #define ED_VERSION "0.0.9"
 
+/* The SGI logo demo scene (demoscn.c, Debug > Scenes) is in IRIX builds
+   only.  cc -DED_SGI_LOGO puts it in another build, to test it. */
+#if (defined(__sgi) || defined(sgi)) && !defined(ED_SGI_LOGO)
+#define ED_SGI_LOGO 1
+#endif
+
 /*
  * snprintf.c - C99 semantics on every target (HP-UX 9 has no snprintf):
  * output is always NUL-terminated when size > 0, and the return value is

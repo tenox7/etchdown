@@ -360,6 +360,10 @@ static String fallback[] = {
     "*scenesMenu.vase.mnemonic: T",
     "*scenesMenu.gears.labelString: Gears (print)",
     "*scenesMenu.gears.mnemonic: G",
+#ifdef ED_SGI_LOGO
+    "*scenesMenu.sgiLogo.labelString: SGI Logo",
+    "*scenesMenu.sgiLogo.mnemonic: L",
+#endif
     "*debugMenu.spin.labelString: Spin",
     "*debugMenu.spin.mnemonic: p",
     "*debugMenu.fps.labelString: Show Frame Rate",

@@ -227,12 +227,16 @@ static void t_builder(void)
 static void t_demos(void)
 {
     static const char *const demo[] = {
-        "house", "village", "castle", "chess", "vase", "gears", NULL
+        "house", "village", "castle", "chess", "vase", "gears",
+#ifdef ED_SGI_LOGO
+        "sgi",
+#endif
+        NULL
     };
     ed_model m;
     ed_msnap ms;
     char msg[200];
-    int i, k, bad;
+    int i, k, bad, smooth;
 
     ed_md_init(&m);
     ed_ms_init(&ms);
@@ -248,7 +252,13 @@ static void t_demos(void)
         ED_CHECK(bad == 0);
         ED_CHECK(m.nsets > 1 || ed_g_count(&m.s, ED_GF) > 100);
         ed_ms_build(&ms, &m, 0, 0);
-        ED_CHECK(ms.mesh.ne > 200 && ms.mesh.np > 0);
+        /* the logo is one smooth tube: no edge of it is drawn */
+        smooth = strcmp(demo[i], "sgi") == 0;
+        if (smooth) {
+            ED_CHECK(ms.mesh.ne == 0 && ms.allf.np > 1000);
+        } else {
+            ED_CHECK(ms.mesh.ne > 200 && ms.mesh.np > 0);
+        }
     }
     ED_CHECK(ed_ts_model(&m, "cube") && ed_g_count(&m.s, ED_GF) == 6);
     ED_CHECK(!ed_ts_model(&m, "teapot"));

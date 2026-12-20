@@ -4,7 +4,8 @@
  * are made here by code, from boxes, profiles and Push/Pull, so they
  * are EtchDown's own work: no model files from elsewhere.  Parts that
  * repeat are components, other parts groups, as a SketchUp user makes
- * them; colors are materials.
+ * them; colors are materials.  IRIX builds have one more: the SGI logo
+ * ("sgi"; ED_SGI_LOGO in ed_port.h).
  */
 #ifndef ED_DEMOSCN_H
 #define ED_DEMOSCN_H

@@ -1102,6 +1102,138 @@ static void scene_gears(ed_model *m)
     }
 }
 
+/* ---- the SGI logo (IRIX builds only: ED_SGI_LOGO, ed_port.h) -------- */
+
+#ifdef ED_SGI_LOGO
+
+#define LG_N 12                 /* sides of the tube: a multiple of 4 */
+#define LG_K 6                  /* steps of a bend */
+#define LG_C 18                 /* corners of the path */
+
+/* a cosine or sine: exactly 0, 1 or -1 where it is, so the points of a
+   ring on its axes are the same from every ring */
+static double snap(double x)
+{
+    if (fabs(x) < 1e-12)
+        return 0.0;
+    if (fabs(x - 1.0) < 1e-12)
+        return 1.0;
+    if (fabs(x + 1.0) < 1e-12)
+        return -1.0;
+    return x;
+}
+
+static ed_v3 comb(ed_v3 o, double a, ed_v3 u, double b, ed_v3 v)
+{
+    return ed_v3_add(o, ed_v3_add(ed_v3_scale(u, a), ed_v3_scale(v, b)));
+}
+
+/* A piece of the tube's skin between two rings: a0, a1 on one ring, b0,
+   b1 on the next; mid is on the center line.  The rings of a bend share
+   their inside point: the piece is a triangle there. */
+static void skin(ed_eset *s, ed_v3 a0, ed_v3 a1, ed_v3 b1, ed_v3 b0,
+                 ed_v3 mid, ed_u32 mt)
+{
+    ed_v3 p[4], c, n;
+    int i, k = 0;
+
+    p[k++] = a0;
+    p[k++] = a1;
+    if (ed_v3_dist(a1, b1) > 1e-6)
+        p[k++] = b1;
+    if (ed_v3_dist(a0, b0) > 1e-6)
+        p[k++] = b0;
+    if (k < 3)
+        return;
+    c = V(0, 0, 0);
+    for (i = 0; i < k; i++)
+        c = ed_v3_add(c, p[i]);
+    c = ed_v3_scale(c, 1.0 / k);
+    n = ed_v3_cross(ed_v3_sub(p[2], p[0]), ed_v3_sub(p[k - 1], p[1]));
+    if (ed_v3_dot(n, ed_v3_sub(c, mid)) < 0.0)
+        n = ed_v3_scale(n, -1.0);
+    face(s, p, k, n, mt);
+}
+
+/* The SGI logo: one tube that goes round a cube and comes back to its
+   start.  The path has 18 corners (below, in tube radii); at each the
+   tube bends a quarter turn about its own inside edge.  Made here, as
+   the other scenes: a 12-sided tube, 6 steps a bend.  Tube radius
+   10 mm, so a cube of 130 mm, one closed solid. */
+static void scene_sgi(ed_model *m)
+{
+    static const short path[LG_C][3] = {
+        { 0, 2, 0 }, { 0, 2, 9 }, { 0, 11, 9 }, { 0, 11, 2 },
+        { 9, 11, 2 }, { 9, 11, 11 }, { 2, 11, 11 }, { 2, 2, 11 },
+        { 11, 2, 11 }, { 11, 9, 11 }, { 11, 9, 2 }, { 11, 0, 2 },
+        { 11, 0, 9 }, { 2, 0, 9 }, { 2, 0, 0 }, { 9, 0, 0 },
+        { 9, 9, 0 }, { 0, 9, 0 }
+    };
+    ed_eset *s = &m->s;
+    ed_u32 mt = mat(m, "Indigo", 0x5B4FC7UL);
+    ed_v3 *rg, *rc, *a, *b, P[LG_C], din, dout, ax, B, e, c, mid;
+    double R = 10.0, t, w, best, d;
+    int i, j, q, qn, in, sh, nr = LG_K + 1;
+
+    rg = (ed_v3 *)ed_malloc((size_t)(LG_C * nr * (LG_N + 1)) * sizeof *rg);
+    rc = rg + LG_C * nr * LG_N;         /* the centers of the rings */
+    for (i = 0; i < LG_C; i++)
+        P[i] = V((path[i][0] - 5.5) * R, (path[i][1] - 5.5) * R,
+                 (path[i][2] + 1.0) * R);
+    for (i = 0; i < LG_C; i++) {        /* the rings of bend i */
+        din = ed_v3_norm(ed_v3_sub(P[i], P[(i + LG_C - 1) % LG_C]));
+        dout = ed_v3_norm(ed_v3_sub(P[(i + 1) % LG_C], P[i]));
+        ax = ed_v3_cross(din, dout);
+        B = comb(P[i], -R, din, R, dout);       /* the inside point */
+        for (j = 0; j < nr; j++) {
+            t = 0.5 * ED_PI * j / LG_K;
+            e = comb(V(0, 0, 0), -snap(cos(t)), dout, snap(sin(t)), din);
+            c = ed_v3_add(B, ed_v3_scale(e, R));
+            rc[i * nr + j] = c;
+            for (q = 0; q < LG_N; q++) {
+                w = 2.0 * ED_PI * q / LG_N;
+                rg[(i * nr + j) * LG_N + q] =
+                    comb(c, R * snap(cos(w)), e, R * snap(sin(w)), ax);
+            }
+        }
+    }
+    for (i = 0; i < LG_C; i++)
+        for (j = 0; j < LG_K; j++) {
+            a = rg + (i * nr + j) * LG_N;
+            b = a + LG_N;
+            mid = ed_v3_lerp(rc[i * nr + j], rc[i * nr + j + 1], 0.5);
+            for (q = 0; q < LG_N; q++) {
+                qn = (q + 1) % LG_N;
+                skin(s, a[q], a[qn], b[qn], b[q], mid, mt);
+            }
+        }
+    for (i = 0; i < LG_C; i++) {        /* the straight to the next bend */
+        in = (i + 1) % LG_C;
+        a = rg + (i * nr + LG_K) * LG_N;
+        b = rg + in * nr * LG_N;
+        c = ed_v3_sub(rc[in * nr], rc[i * nr + LG_K]);
+        sh = 0;                         /* b[sh] is a[0], further on */
+        best = 1e30;
+        for (q = 0; q < LG_N; q++) {
+            d = ed_v3_dist(ed_v3_add(a[0], c), b[q]);
+            if (d < best) {
+                best = d;
+                sh = q;
+            }
+        }
+        mid = ed_v3_lerp(rc[i * nr + LG_K], rc[in * nr], 0.5);
+        for (q = 0; q < LG_N; q++) {
+            qn = (q + 1) % LG_N;
+            skin(s, a[q], a[qn], b[(qn + sh) % LG_N], b[(q + sh) % LG_N],
+                 mid, mt);
+        }
+    }
+    soften(s, 35.0);
+    ed_free(rg);
+}
+
+#endif /* ED_SGI_LOGO */
+
 int ed_ds_build(ed_model *m, const char *name)
 {
     if (strcmp(name, "house") == 0)
@@ -1116,6 +1248,10 @@ int ed_ds_build(ed_model *m, const char *name)
         scene_vase(m);
     else if (strcmp(name, "gears") == 0)
         scene_gears(m);
+#ifdef ED_SGI_LOGO
+    else if (strcmp(name, "sgi") == 0)
+        scene_sgi(m);
+#endif
     else
         return 0;
     return 1;
