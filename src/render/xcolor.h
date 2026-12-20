@@ -8,8 +8,9 @@
  * - 1-bit or -mono: black and white only.
  * Hidden Line and Shaded are drawn by r_soft.c straight into pixels;
  * ed_xc_paint() gives it each color as a 4 x 4 pattern of them: one
- * value on TrueColor, an ordered dither into a few shade ramps on 8-bit
- * (made on first use), black and white on 1-bit.  On 8-bit, a color far
+ * value on TrueColor; on 8-bit an ordered dither of the two colors it
+ * lies between, of a few shade ramps (made on first use); black and
+ * white on 1-bit.  On 8-bit, a color far
  * from all of those (a material's) gets cells of its own as it is
  * asked for, up to ED_XC_MATCELLS.
  */

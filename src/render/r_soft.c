@@ -1259,17 +1259,24 @@ static const ed_paint *ramp(soft *s, unsigned long base, int cls)
                         ((cls & ED_FC_FADED) ? 1UL << 24 : 0UL);
     rslot *e = &s->rc[(key ^ (key >> 9) ^ (key >> 17)) & (NRAMP - 1)];
     unsigned long rgb;
-    int i, j;
+    int i, j, k;
 
     if (!e->used || e->key != key) {
-        for (i = 0; i < RAMP; i++) {
-            rgb = lit(base, AMBIENT + (1.0 - AMBIENT) * i / (RAMP - 1),
+        /* A display of few colors makes the colors it is asked for,
+           while it has room, and mixes those it has (xcolor.c).  So
+           ask first, the lightest, then from the darkest up: the paints
+           made after that have every color of the ramp to mix. */
+        for (i = -1 - RAMP; i < RAMP; i++) {
+            k = i == -1 - RAMP ? RAMP - 1 : i < 0 ? i + RAMP : i;
+            if (i < 0 && s->mkpaint == NULL)
+                continue;
+            rgb = lit(base, AMBIENT + (1.0 - AMBIENT) * k / (RAMP - 1),
                       cls);
             if (s->mkpaint != NULL)
-                s->mkpaint(s->pctx, rgb, &e->pt[RPAD + i]);
+                s->mkpaint(s->pctx, rgb, &e->pt[RPAD + k]);
             else
                 for (j = 0; j < 16; j++)
-                    e->pt[RPAD + i].p[j] = (ed_u32)rgb;
+                    e->pt[RPAD + k].p[j] = (ed_u32)rgb;
         }
         for (i = 0; i < RPAD; i++) {
             e->pt[i] = e->pt[RPAD];

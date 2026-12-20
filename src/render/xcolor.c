@@ -298,8 +298,9 @@ static int other_cell(ed_xpal *p, XColor *c, long d)
     return 1;
 }
 
-/* rgb is far from every color the LUT has: a cell of its own (to 4 bits
-   a channel, so near colors share it), while there are cells; once the
+/* rgb is far from every color the LUT has: a cell of its own, while
+   there are cells (the color itself: a material's shades are then on
+   one line, and a mix of two is a shade between them); once the
    colormap is full, the nearest of its cells, if that is nearer */
 static void lut_grow(ed_xpal *p, long r, long g, long b)
 {
@@ -313,9 +314,9 @@ static void lut_grow(ed_xpal *p, long r, long g, long b)
                                      (b >> 3)]]);
     if (d <= FAR_OFF)
         return;
-    c.red = (unsigned short)(((r & 0xF0) | 0x08) * 257);
-    c.green = (unsigned short)(((g & 0xF0) | 0x08) * 257);
-    c.blue = (unsigned short)(((b & 0xF0) | 0x08) * 257);
+    c.red = (unsigned short)(r * 257);
+    c.green = (unsigned short)(g * 257);
+    c.blue = (unsigned short)(b * 257);
     c.flags = DoRed | DoGreen | DoBlue;
     if (!p->full && XAllocColor(p->dpy, p->cmap, &c)) {
         if (p->ncells < (int)ED_COUNT(p->cells))
@@ -365,12 +366,80 @@ static int low_bit(unsigned long m, int *bits)
     return s;
 }
 
+#define MIX_SPAN (9L * 64 * 64) /* two colors to mix: at most about 64
+                                   apart in each channel */
+#define MIX_WIDE 0.05           /* of two pairs, the one this much
+                                   nearer for what it is wider */
+
+/* Color r g b as a pattern of two of the colors the LUT has: n of the
+   16 pixels are *hi, the others *lo; the darker one is lo, so that the
+   patterns of a shade ramp go on from one to the next.  The nearest
+   color alone (n 0) where it is the color, or nothing is across. */
+static int two_colors(const ed_xpal *p, long r, long g, long b,
+                      unsigned long *lo, unsigned long *hi)
+{
+    const XColor *a = &p->cq[0], *c, *m = NULL;
+    double v[3], w[3], vv, wv, ww, t, e, best = 0.0, mt = 0.0;
+    long d, da = -1;
+    int i, n;
+
+    for (i = 0; i < p->ncq; i++) {
+        d = cdist(r, g, b, &p->cq[i]);
+        if (da < 0 || d < da) {
+            da = d;
+            a = &p->cq[i];
+        }
+    }
+    *lo = *hi = a->pixel;
+    if (da == 0)
+        return 0;
+    w[0] = (double)(r - (a->red >> 8));
+    w[1] = (double)(g - (a->green >> 8));
+    w[2] = (double)(b - (a->blue >> 8));
+    ww = (double)da;
+    /* the other end: the color is nearest to the line from a to it */
+    for (i = 0, c = p->cq; i < p->ncq; i++, c++) {
+        v[0] = (double)(c->red >> 8) - (double)(a->red >> 8);
+        v[1] = (double)(c->green >> 8) - (double)(a->green >> 8);
+        v[2] = (double)(c->blue >> 8) - (double)(a->blue >> 8);
+        vv = 3.0 * v[0] * v[0] + 4.0 * v[1] * v[1] + 2.0 * v[2] * v[2];
+        wv = 3.0 * w[0] * v[0] + 4.0 * w[1] * v[1] + 2.0 * w[2] * v[2];
+        if (vv <= 0.0 || vv > (double)MIX_SPAN || wv <= 0.0)
+            continue;
+        t = wv / vv;
+        if (t > 1.0)
+            t = 1.0;
+        e = ww - 2.0 * t * wv + t * t * vv;
+        if (e >= ww)
+            continue;
+        e += MIX_WIDE * vv;
+        if (m == NULL || e < best) {
+            best = e;
+            m = c;
+            mt = t;
+        }
+    }
+    n = (int)(mt * 16.0 + 0.5);
+    if (m == NULL || n <= 0)
+        return 0;
+    if (n > 16)
+        n = 16;
+    d = 3L * (m->red >> 8) + 6L * (m->green >> 8) + (m->blue >> 8) -
+        3L * (a->red >> 8) - 6L * (a->green >> 8) - (a->blue >> 8);
+    if (d > 0 || (d == 0 && m->pixel > a->pixel)) {
+        *hi = m->pixel;
+        return n;
+    }
+    *lo = m->pixel;
+    return 16 - n;
+}
+
 void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out)
 {
     ed_xpal *p = (ed_xpal *)ctx;
     int r = (int)((rgb >> 16) & 0xFF), g = (int)((rgb >> 8) & 0xFF);
-    int b = (int)(rgb & 0xFF), i, t, rr, gg, bb;
-    unsigned long pix;
+    int b = (int)(rgb & 0xFF), i, n;
+    unsigned long pix, lo, hi;
 
     if (p->mono) {
         for (i = 0; i < 16; i++)
@@ -394,15 +463,11 @@ void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out)
     if (p->lut == NULL)
         make_lut(p);
     lut_grow(p, r, g, b);
-    for (i = 0; i < 16; i++) {
-        t = bayer[i] - 8;               /* -8 .. 7 */
-        rr = r + t;
-        gg = g + t;
-        bb = b + t;
-        rr = rr < 0 ? 0 : rr > 255 ? 255 : rr;
-        gg = gg < 0 ? 0 : gg > 255 ? 255 : gg;
-        bb = bb < 0 ? 0 : bb > 255 ? 255 : bb;
-        out->p[i] = (ed_u32)p->lut[((rr >> 3) << 10) | ((gg >> 3) << 5) |
-                                   (bb >> 3)];
-    }
+    /* An ordered dither of the two colors it lies between.  (Moving the
+       color by the dither and taking the nearest, as before, mixed only
+       colors about 16 apart: a material's shades are farther apart,
+       and a smooth face had a band for each.) */
+    n = two_colors(p, r, g, b, &lo, &hi);
+    for (i = 0; i < 16; i++)
+        out->p[i] = (ed_u32)(bayer[i] < n ? hi : lo);
 }
