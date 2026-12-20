@@ -52,6 +52,53 @@ static const char *resource(ed_app *a, const char *name, const char *cls)
     return NULL;
 }
 
+/* The modifier bits of Alt and Super, from the server's own map: a PC
+   has them on Mod1 and Mod4, a Sun keyboard has Alt on Mod4 and Meta
+   (its diamond key) on Mod1, and some servers have Num Lock on Mod4,
+   which must not count.  With no Alt key, Meta is Alt (HP's Extend
+   char); a Meta key next to an Alt key is Super. */
+static unsigned int alt_mask = Mod1Mask, super_mask;
+
+static void find_mods(Display *dpy)
+{
+    XModifierKeymap *m = XGetModifierMapping(dpy);
+    unsigned int alt = 0, meta = 0, sup = 0;
+    int lo = 0, hi = 0, per = 0, i, j, k;
+    KeySym *map, ks;
+    KeyCode kc;
+
+    if (m == NULL)
+        return;
+    XDisplayKeycodes(dpy, &lo, &hi);
+    map = XGetKeyboardMapping(dpy, (KeyCode)lo, hi - lo + 1, &per);
+    for (i = Mod1MapIndex; map != NULL && i <= Mod5MapIndex; i++)
+        for (j = 0; j < m->max_keypermod; j++) {
+            kc = m->modifiermap[i * m->max_keypermod + j];
+            if (kc < lo || kc > hi)
+                continue;               /* 0: no key */
+            for (k = 0; k < 2 && k < per; k++) {
+                ks = map[(kc - lo) * per + k];
+                if (ks == XK_Alt_L || ks == XK_Alt_R)
+                    alt |= 1U << i;
+                else if (ks == XK_Meta_L || ks == XK_Meta_R)
+                    meta |= 1U << i;
+                else if (ks == XK_Super_L || ks == XK_Super_R)
+                    sup |= 1U << i;
+            }
+        }
+    if (map != NULL)
+        XFree((char *)map);
+    XFreeModifiermap(m);
+    alt_mask = alt != 0 ? alt : meta != 0 ? meta : Mod1Mask;
+    super_mask = (sup & ~alt_mask) != 0 ? sup & ~alt_mask
+                                        : meta & ~alt_mask;
+}
+
+unsigned int ed_keys_alt(void)
+{
+    return alt_mask;
+}
+
 void ed_keys_init(ed_app *a)
 {
     char name[96];
@@ -60,6 +107,10 @@ void ed_keys_init(ed_app *a)
 
     ed_bind_keysym_of = ks_of;
     ed_bind_keysym_name = ks_name;
+    find_mods(a->dpy);
+    if (a->verbose)
+        fprintf(stderr, "etchdown: modifiers: Alt 0x%x, Super 0x%x\n",
+                alt_mask, super_mask);
     if (!ed_km_init(&a->keys))
         return;
     s = resource(a, "keyPreset", "KeyPreset");
@@ -113,8 +164,8 @@ int ed_keys_mods(unsigned int state)
 {
     return ((state & ShiftMask) ? ED_KM_SHIFT : 0) |
            ((state & ControlMask) ? ED_KM_CTRL : 0) |
-           ((state & Mod1Mask) ? ED_KM_ALT : 0) |
-           ((state & Mod4Mask) ? ED_KM_SUPER : 0);
+           ((state & alt_mask) ? ED_KM_ALT : 0) |
+           ((state & super_mask) ? ED_KM_SUPER : 0);
 }
 
 /* A key press as a combination; src ED_BS_NONE for a modifier alone.

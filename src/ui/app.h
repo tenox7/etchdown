@@ -211,6 +211,7 @@ void ed_keys_install(ed_app *a);        /* on the main window */
 void ed_keys_save(const ed_keymap *k, ed_sbuf *b);
 void ed_keys_action_label(ed_app *a, int act, char *buf, size_t n);
 int  ed_keys_mods(unsigned int state);
+unsigned int ed_keys_alt(void);        /* the Alt keys' X modifier bits */
 void ed_keys_of_event(XKeyEvent *ke, ed_combo *c);
 int  ed_keys_find(ed_app *a, const ed_combo *c);
 int  ed_keys_run(ed_app *a, int act);

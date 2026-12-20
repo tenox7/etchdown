@@ -762,7 +762,7 @@ static void tool_event(ed_viewport *vp, int type, int x, int y,
     e.y = y;
     e.mods = ((state & ShiftMask) ? ED_TM_SHIFT : 0) |
              ((state & ControlMask) ? ED_TM_CTRL : 0) |
-             ((state & Mod1Mask) ? ED_TM_ALT : 0);
+             ((state & ed_keys_alt()) ? ED_TM_ALT : 0);
     e.clicks = clicks;
     if (type == ED_TE_PRESS)
         vp->tc.refused = 0;

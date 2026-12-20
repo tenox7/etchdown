@@ -800,7 +800,7 @@ static void vcb_key(Widget w, XtPointer client, XEvent *ev, Boolean *cont)
     n = XLookupString(&ev->xkey, buf, (int)sizeof buf, &ks, NULL);
     ch = n == 1 ? (unsigned char)buf[0] : 0;
     if (!a->vcb_user && ch > ' ' && ch < 127 && !isalpha(ch) &&
-        !(ev->xkey.state & (ControlMask | Mod1Mask))) {
+        !(ev->xkey.state & (ControlMask | ed_keys_alt()))) {
         vcb_set(a, "");
         a->vcb_user = 1;
         return;
