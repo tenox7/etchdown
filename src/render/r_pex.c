@@ -256,6 +256,75 @@ static void free_px(ed_pex *p)
     ed_free(p);
 }
 
+#define FEW_PLANES 12            /* below this depth: draws() looks */
+
+/* Does PEX draw in the hidden buffer?  0: no.  1: yes, or it can't be
+   told.  On a board with too few planes for it, HP's PEXlib prints "HP
+   Graphics internal error 34: Not enough frame buffer planes" at the
+   first PEXBeginRendering and goes on: no X error comes, nothing is
+   drawn, and the viewport shows what was in the buffers.  So draw a
+   white area on black and look; X's own white tells whether a look
+   shows what is there. */
+static int draws(ed_pex *p, Visual *vis)
+{
+    XWindowAttributes wa;
+    XImage *im;
+    PEXCoord pt[4];
+    PEXColor c;
+    GC gc;
+    unsigned long white = vis->red_mask | vis->green_mask | vis->blue_mask;
+    unsigned long got = 0;
+    int x, y, ok;
+
+    if (!XGetWindowAttributes(p->dpy, p->win, &wa) || wa.width < 8 ||
+        wa.height < 8)
+        return 1;
+    x = wa.width / 2;
+    y = wa.height / 2;
+    gc = XCreateGC(p->dpy, p->mb[1], 0, NULL);
+    XSetForeground(p->dpy, gc, 0UL);
+    XFillRectangle(p->dpy, p->mb[1], gc, 0, 0, (unsigned)wa.width,
+                   (unsigned)wa.height);
+    /* view 0, as it is at first: x, y, z from 0 to 1 are the buffer */
+    PEXBeginRendering(p->dpy, p->mb[1], p->rdr);
+    PEXSetInteriorStyle(p->dpy, p->rdr, PEXOCRender, PEXInteriorStyleSolid);
+    c.rgb.red = c.rgb.green = c.rgb.blue = 1.0f;
+    PEXSetSurfaceColor(p->dpy, p->rdr, PEXOCRender, PEXColorTypeRGB, &c);
+    pt[0].x = pt[3].x = pt[0].y = pt[1].y = 0.1f;
+    pt[1].x = pt[2].x = pt[2].y = pt[3].y = 0.9f;
+    pt[0].z = pt[1].z = pt[2].z = pt[3].z = 0.5f;
+    PEXFillArea(p->dpy, p->rdr, PEXOCRender, PEXShapeConvex, True, 4, pt);
+    PEXEndRendering(p->dpy, p->rdr, True);
+    XSync(p->dpy, False);
+    im = px_err ? NULL : XGetImage(p->dpy, p->mb[1], x, y, 1, 1, AllPlanes,
+                                   ZPixmap);
+    ok = im != NULL && !px_err;
+    if (ok)
+        got = XGetPixel(im, 0, 0);
+    if (im != NULL)
+        XDestroyImage(im);
+    if (ok && got == 0UL) {
+        /* black still: is that what a look gives for X's white too? */
+        XSetForeground(p->dpy, gc, white);
+        XFillRectangle(p->dpy, p->mb[1], gc, x, y, 1, 1);
+        XSync(p->dpy, False);
+        im = XGetImage(p->dpy, p->mb[1], x, y, 1, 1, AllPlanes, ZPixmap);
+        ok = im != NULL && !px_err && XGetPixel(im, 0, 0) == white;
+        if (im != NULL)
+            XDestroyImage(im);
+        ok = !ok;               /* white: the look is good, PEX is not */
+    } else {
+        ok = 1;
+    }
+    XSetForeground(p->dpy, gc, 0UL);
+    XFillRectangle(p->dpy, p->mb[1], gc, 0, 0, (unsigned)wa.width,
+                   (unsigned)wa.height);
+    XFreeGC(p->dpy, gc);
+    XSync(p->dpy, False);
+    px_err = 0;                 /* an X error here: it can't be told */
+    return ok;
+}
+
 ed_pex *ed_px_open(Display *dpy, Window win, Visual *vis, char *why,
                    size_t n)
 {
@@ -312,10 +381,14 @@ ed_pex *ed_px_open(Display *dpy, Window win, Visual *vis, char *why,
         p->transp = find_transp(dpy, p->mb[1]);
     }
     XSync(dpy, False);
+    if (!px_err && depth < FEW_PLANES && !draws(p, vis))
+        px_err = 2;
     XSetErrorHandler(old);
     if (px_err) {
         free_px(p);
-        ed_strlcpy(why, "PEX could not draw in the viewport", n);
+        ed_strlcpy(why, px_err == 2 ? "PEX draws nothing in the viewport"
+                                    : "PEX could not draw in the viewport",
+                   n);
         return NULL;
     }
     ed_snprintf(p->name, sizeof p->name, "PEX %d.%d (%s)",
