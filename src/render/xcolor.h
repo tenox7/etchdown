@@ -44,6 +44,8 @@ typedef struct {
        and which of the candidate colors cq it is */
     unsigned long *lut;
     unsigned char *lix;
+    unsigned char *mix;             /* per 6-bit color: the candidate to
+                                       mix the nearest one with */
     XColor        *cq;
     int            ncq, capcq, nmat;
     int            full;            /* no cell left: others' cells */

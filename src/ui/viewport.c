@@ -127,6 +127,8 @@ struct ed_viewport {
     double        ms_e, ms_el;  /* the same of this edit's frames */
     double        ms_q, ms_ql;  /* ... of quick frames (backend.h) */
     int           noq;          /* no quick frame for this many frames */
+    int           nwhole;       /* whole frames timed (ms_t[0]): 0, 1,
+                                   many */
     double        qfrom;        /* QUICK_FROM */
     int           nedit;
     double        budget;       /* LOD_BUDGET */
@@ -382,6 +384,7 @@ static void forget_times(ed_viewport *vp)
         vp->ms_t[i] = vp->ms_l[i] = 0.0;
     vp->ms_q = vp->ms_ql = 0.0;
     vp->noq = 0;
+    vp->nwhole = 0;
 }
 
 /* A tool changes the model as the mouse moves (an operation is open:
@@ -473,8 +476,11 @@ static int render(ed_viewport *vp, int lod, int interruptible)
     vp->last_ms = dt;
     if (quick)
         took(&vp->ms_q, &vp->ms_ql, dt);
-    else if (!ew && !part)
+    else if (!ew && !part) {
         took(&vp->ms_t[lod], &vp->ms_l[lod], dt);
+        if (lod == 0 && vp->nwhole < 2)
+            vp->nwhole++;
+    }
     if (vp->trace)
         fprintf(stderr, "frame: level %d%s%s%s, %.1f ms (model %.1f), "
                 "%d %d %d %d\n", lod, quick ? ", quick" : "",
@@ -562,6 +568,12 @@ static int want_quick(ed_viewport *vp, int lod)
     if (!vp->lod_on || vp->be->quick == NULL ||
         vp->app->face_style == ED_STYLE_WIRE ||
         (lod == 0 && vp->ms_t[0] <= vp->qfrom))
+        return 0;
+    /* The first whole frame of a model is slower than the next ones
+       (the colors, the tables): alone it does not tell.  A view that
+       never rests (Debug > Spin) had only that one, and kept quick
+       frames that took longer than the whole ones. */
+    if (lod == 0 && vp->nwhole < 2)
         return 0;
     if (vp->noq > 0) {
         vp->noq--;

@@ -1,4 +1,5 @@
 /* xcolor.c - colormap allocation for the viewport palette. */
+#include <string.h>
 #include "port/ed_port.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -134,6 +135,7 @@ void ed_xc_palette(ed_xpal *p, Display *dpy, Colormap cmap, int cls,
     p->white = white;
     p->lut = NULL;
     p->lix = NULL;
+    p->mix = NULL;
     p->cq = NULL;
     p->ncq = p->capcq = p->nmat = 0;
     p->full = 0;
@@ -174,10 +176,12 @@ void ed_xc_free(ed_xpal *p)
     p->ncells = 0;
     ed_free(p->lut);
     ed_free(p->lix);
+    ed_free(p->mix);
     ed_free(p->cq);
     ed_free(p->all);
     p->lut = NULL;
     p->lix = NULL;
+    p->mix = NULL;
     p->cq = NULL;
     p->all = NULL;
     p->ncq = p->capcq = p->nmat = p->nall = p->full = 0;
@@ -186,6 +190,9 @@ void ed_xc_free(ed_xpal *p)
 /* ---- images ---------------------------------------------------------- */
 
 #define SHADES 10               /* levels in each face ramp */
+#define MIXN   262144L          /* p->mix: 6 bits a channel */
+#define MIX_NONE 255            /* ... no other color to mix with; */
+#define MIX_ASK  254            /* ... not looked for yet */
 
 static const int bayer[16] = {
     0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
@@ -211,6 +218,7 @@ static void lut_take(ed_xpal *p, int i)
     const XColor *c = &p->cq[i];
     int k;
 
+    memset(p->mix, MIX_ASK, MIXN);      /* pairs: to look for again */
     for (k = 0; k < 32768; k++)
         if (cdist(KR(k), KG(k), KB(k), c) <
             cdist(KR(k), KG(k), KB(k), &p->cq[p->lix[k]])) {
@@ -256,6 +264,8 @@ static void make_lut(ed_xpal *p)
     p->ncq = n;
     p->lut = (unsigned long *)ed_malloc(32768 * sizeof(unsigned long));
     p->lix = (unsigned char *)ed_malloc(32768);
+    p->mix = (unsigned char *)ed_malloc(MIXN);
+    memset(p->mix, MIX_ASK, MIXN);
     for (k = 0; k < 32768; k++) {
         best = -1;
         for (i = 0; i < n; i++) {
@@ -308,7 +318,7 @@ static void lut_grow(ed_xpal *p, long r, long g, long b)
     long d;
     int i;
 
-    if (p->nmat >= ED_XC_MATCELLS || p->ncq >= p->capcq || p->ncq >= 255)
+    if (p->nmat >= ED_XC_MATCELLS || p->ncq >= p->capcq || p->ncq >= 254)
         return;
     d = cdist(r, g, b, &p->cq[p->lix[((r >> 3) << 10) | ((g >> 3) << 5) |
                                      (b >> 3)]]);
@@ -371,34 +381,19 @@ static int low_bit(unsigned long m, int *bits)
 #define MIX_WIDE 0.05           /* of two pairs, the one this much
                                    nearer for what it is wider */
 
-/* Color r g b as a pattern of two of the colors the LUT has: n of the
-   16 pixels are *hi, the others *lo; the darker one is lo, so that the
-   patterns of a shade ramp go on from one to the next.  The nearest
-   color alone (n 0) where it is the color, or nothing is across. */
-static int two_colors(const ed_xpal *p, long r, long g, long b,
-                      unsigned long *lo, unsigned long *hi)
+/* The color to mix with a (p->cq[ia]) for a color at r g b: the one
+   whose line from a passes nearest.  MIX_NONE: a alone is nearer. */
+static int other_end(const ed_xpal *p, int ia, long r, long g, long b)
 {
-    const XColor *a = &p->cq[0], *c, *m = NULL;
-    double v[3], w[3], vv, wv, ww, t, e, best = 0.0, mt = 0.0;
-    long d, da = -1;
-    int i, n;
+    const XColor *a = &p->cq[ia], *c;
+    double v[3], w[3], vv, wv, ww, t, e, best = 0.0;
+    int i, m = MIX_NONE;
 
-    for (i = 0; i < p->ncq; i++) {
-        d = cdist(r, g, b, &p->cq[i]);
-        if (da < 0 || d < da) {
-            da = d;
-            a = &p->cq[i];
-        }
-    }
-    *lo = *hi = a->pixel;
-    if (da == 0)
-        return 0;
     w[0] = (double)(r - (a->red >> 8));
     w[1] = (double)(g - (a->green >> 8));
     w[2] = (double)(b - (a->blue >> 8));
-    ww = (double)da;
-    /* the other end: the color is nearest to the line from a to it */
-    for (i = 0, c = p->cq; i < p->ncq; i++, c++) {
+    ww = 3.0 * w[0] * w[0] + 4.0 * w[1] * w[1] + 2.0 * w[2] * w[2];
+    for (i = 0, c = p->cq; i < p->ncq && ww > 0.0; i++, c++) {
         v[0] = (double)(c->red >> 8) - (double)(a->red >> 8);
         v[1] = (double)(c->green >> 8) - (double)(a->green >> 8);
         v[2] = (double)(c->blue >> 8) - (double)(a->blue >> 8);
@@ -413,14 +408,48 @@ static int two_colors(const ed_xpal *p, long r, long g, long b,
         if (e >= ww)
             continue;
         e += MIX_WIDE * vv;
-        if (m == NULL || e < best) {
+        if (m == MIX_NONE || e < best) {
             best = e;
-            m = c;
-            mt = t;
+            m = i;
         }
     }
-    n = (int)(mt * 16.0 + 0.5);
-    if (m == NULL || n <= 0)
+    return m;
+}
+
+/* Color r g b as a pattern of two of the colors the LUT has: n of the
+   16 pixels are *hi, the others *lo; the darker one is lo, so that the
+   patterns of a shade ramp go on from one to the next.  The nearest
+   color alone (n 0) where it is the color, or nothing is across.
+   Which two: kept for each color of 6 bits a channel (p->mix), so a
+   moving model, whose every face has a new color in every frame, costs
+   a look in two tables. */
+static int two_colors(ed_xpal *p, int r, int g, int b, unsigned long *lo,
+                      unsigned long *hi)
+{
+    const XColor *a, *m;
+    double v[3], vv, wv;
+    long d;
+    int k = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2), ia, n;
+
+    ia = p->lix[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)];
+    a = &p->cq[ia];
+    *lo = *hi = a->pixel;
+    if (p->mix[k] == MIX_ASK)
+        p->mix[k] = (unsigned char)other_end(p, ia, (long)(r & ~3) + 2,
+                                             (long)(g & ~3) + 2,
+                                             (long)(b & ~3) + 2);
+    if (p->mix[k] == MIX_NONE)
+        return 0;
+    m = &p->cq[p->mix[k]];
+    v[0] = (double)(m->red >> 8) - (double)(a->red >> 8);
+    v[1] = (double)(m->green >> 8) - (double)(a->green >> 8);
+    v[2] = (double)(m->blue >> 8) - (double)(a->blue >> 8);
+    vv = 3.0 * v[0] * v[0] + 4.0 * v[1] * v[1] + 2.0 * v[2] * v[2];
+    wv = 3.0 * (r - (int)(a->red >> 8)) * v[0] +
+         4.0 * (g - (int)(a->green >> 8)) * v[1] +
+         2.0 * (b - (int)(a->blue >> 8)) * v[2];
+    n = vv > 0.0 && wv > 0.0 ? (int)(16.0 * wv / vv + 0.5) : 0;
+    if (n <= 0)
         return 0;
     if (n > 16)
         n = 16;
