@@ -18,6 +18,9 @@
 #include "ui/xmcompat.h"
 #include "ui/pages.h"
 
+#define ROW_GAP 4               /* between a row's widgets */
+#define NO_SIZE 32767           /* a size over this is not set yet */
+
 typedef struct { String title; } page_res;
 
 static XtResource title_res[] = {
@@ -152,27 +155,49 @@ static void chain(Widget row)
     Cardinal n = 0, i;
     XtWidgetGeometry g;
     Dimension w, h;
+#if XmVersion < 1002
+    Dimension rw = 0, rh = 0;
+#endif
     Arg args[6];
     int k;
 
     XtVaGetValues(row, XmNchildren, &ch, XmNnumChildren, &n, NULL);
-    for (i = 1; i < n; i++) {
+    for (i = 0; i < n; i++) {
         k = 0;
         /* a Scale or a RowColumn made in an unmanaged Form is not yet
-         * its size (0x0, 16x16), and the Form would take that as it */
+         * its size (0x0, 16x16; Motif 1.1: 65535), and the Form would
+         * take that as it */
         w = h = 0;
         XtVaGetValues(ch[i], XmNwidth, &w, XmNheight, &h, NULL);
-        XtQueryGeometry(ch[i], NULL, &g);
-        if (w < g.width || h < g.height) {
-            XtSetArg(args[k], XmNwidth, g.width); k++;
-            XtSetArg(args[k], XmNheight, g.height); k++;
+        if (i > 0) {                    /* 0: the label (ed_pg_row) */
+            XtQueryGeometry(ch[i], NULL, &g);
+            if (w < g.width || h < g.height || w > NO_SIZE ||
+                h > NO_SIZE) {
+                w = g.width;
+                h = g.height;
+                XtSetArg(args[k], XmNwidth, w); k++;
+                XtSetArg(args[k], XmNheight, h); k++;
+            }
+            XtSetArg(args[k], XmNleftAttachment, XmATTACH_WIDGET); k++;
+            XtSetArg(args[k], XmNleftWidget, ch[i - 1]); k++;
+            XtSetArg(args[k], XmNleftOffset, ROW_GAP); k++;
+            XtSetArg(args[k], XmNtopAttachment, XmATTACH_FORM); k++;
+            XtSetValues(ch[i], args, k);
         }
-        XtSetArg(args[k], XmNleftAttachment, XmATTACH_WIDGET); k++;
-        XtSetArg(args[k], XmNleftWidget, ch[i - 1]); k++;
-        XtSetArg(args[k], XmNleftOffset, 4); k++;
-        XtSetArg(args[k], XmNtopAttachment, XmATTACH_FORM); k++;
-        XtSetValues(ch[i], args, k);
+#if XmVersion < 1002
+        rw += w + (i > 0 ? ROW_GAP : 0);
+        if (h > rh)
+            rh = h;
+#endif
     }
+#if XmVersion < 1002
+    /* Motif 1.1: a Form that is not on the screen yet says it is 1 x 1,
+     * and ed_pg_finish would make the pages too small */
+    k = 0;
+    XtSetArg(args[k], XmNwidth, rw); k++;
+    XtSetArg(args[k], XmNheight, rh); k++;
+    XtSetValues(row, args, k);
+#endif
     XtManageChild(row);
 }
 

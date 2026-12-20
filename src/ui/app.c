@@ -36,6 +36,11 @@ static String fallback[] = {
        would hide the desktop's. */
     "*sgiMode: True",
     "*useSchemes: all",
+#if defined(OC_IRIX4)
+    /* IRIX 4 has no schemes, and Motif's own font there is a wide
+       typewriter one: the font of SGI's programs on that system */
+    "*fontList: -adobe-helvetica-bold-r-normal--14-*",
+#endif
 
     "*menuBar.file.labelString: File",
     "*menuBar.file.mnemonic: F",
@@ -792,8 +797,14 @@ static XtResource resources[] = {
        "EtchDown %s\n\n"
        "Built %s with %s for %s.\n"
        "System: %s."),
-    /* Debug > Graphics Info: its text needs a fixed-width font */
+    /* Debug > Graphics Info: its text needs a fixed-width font; "fixed"
+       is a very wide one on IRIX 4 */
+#if defined(OC_IRIX4)
+    ED_RS("infoFont", info_font,
+          "-adobe-courier-medium-r-normal--14-*-*-*-m-*-iso8859-1"),
+#else
     ED_RS("infoFont", info_font, "fixed"),
+#endif
     { "showBed", "ShowBed", XtRBoolean, sizeof(Boolean),
       XtOffsetOf(ed_res, show_bed), XtRImmediate, (XtPointer)True },
     { "showScaleFigure", "ShowScaleFigure", XtRBoolean, sizeof(Boolean),

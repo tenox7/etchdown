@@ -875,7 +875,9 @@ static Widget create_status(ed_app *a)
 
     n = 0;
     XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
+#if XmVersion >= 1002           /* Motif 1.1: the box gives the height */
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
+#endif
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
     a->vcb = XmCreateTextField(status, "vcb", args, n);
     XtInsertEventHandler(a->vcb, KeyPressMask, False, vcb_key, (XtPointer)a,
@@ -912,6 +914,38 @@ static Widget create_status(ed_app *a)
     return status;
 }
 
+#if XmVersion < 1002
+/* Motif 1.1: a Form does not count the height of a child that it holds
+   at its top and at its bottom.  The work area came out as high as the
+   tool palette only, and the status line 1 pixel high (create_status
+   has the other half).  The main window is as wide as its work area,
+   not as its toolbar. */
+static void work_size(Widget work, Widget tb)
+{
+    WidgetList ch = NULL;
+    Cardinal n = 0, i;
+    Dimension w = 0, h = 0, cw, chh, tw = 0;
+    Arg args[2];
+
+    XtVaGetValues(work, XmNchildren, &ch, XmNnumChildren, &n, NULL);
+    for (i = 0; i < n; i++) {
+        if (!XtIsManaged(ch[i]))
+            continue;
+        cw = chh = 0;
+        XtVaGetValues(ch[i], XmNwidth, &cw, XmNheight, &chh, NULL);
+        w += cw;                        /* the palette, the viewport */
+        if (chh > h)
+            h = chh;
+    }
+    XtVaGetValues(tb, XmNwidth, &tw, NULL);
+    if (tw > w)
+        w = tw;
+    XtSetArg(args[0], XmNwidth, w);
+    XtSetArg(args[1], XmNheight, h);
+    XtSetValues(work, args, 2);
+}
+#endif
+
 void ed_mainwin_create(ed_app *a)
 {
     Widget mb, tb, work, status;
@@ -930,6 +964,9 @@ void ed_mainwin_create(ed_app *a)
                          work);
     /* the Large Tool Set: the drawing tools are only there (UX_SPEC 2) */
     ed_toolbar_show(a, ED_TB_PALETTE, 1);
+#if XmVersion < 1002
+    work_size(work, tb);
+#endif
     XtSetArg(args[0], XmNmessageWindow, status);
     XtSetValues(a->mainw, args, 1);
     ed_keys_install(a);
