@@ -4,6 +4,10 @@ SketchUp look alike 3D modeler for Vintage Unix Workstations. With focus on 3D p
 
 Use your vintage CAD workstation for modern 3D print modeling!
 
+Push/Pull
+
+<img src="img/pushpull.gif" width="472" alt="Push/Pull">
+
 HP-UX 9
 
 ![HP-UX 9](img/hpux.png)
