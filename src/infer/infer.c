@@ -11,6 +11,7 @@
 #define ANCHOR_E 8              /* edges at the anchor used as references */
 #define AXIAL   1e-9            /* a direction this close to an axis is it */
 #define NEAR_MAX 16             /* lines near the pointer, per kind */
+#define COVER   1e-6            /* a face this much nearer hides a point */
 
 void ed_inf_init(ed_icache *ic)
 {
@@ -584,6 +585,23 @@ static int axis_cross(const ed_camera *cam, ed_v3 anchor, ed_v3 ea,
     return bk;
 }
 
+/* Does a face of s hide point p?  The ray from the eye to p meets a
+   face before p.  A face that p lies on does not hide it. */
+static int covered(const ed_icache *ic, ed_eset *s, const ed_camera *cam,
+                   ed_v3 p)
+{
+    ed_v3 o, r;
+    ed_hit h;
+    double x, y, t;
+
+    if (!ic->faces || !ed_cam_project(cam, p, &x, &y) ||
+        !ed_pick_face(cam, s, x, y, &h))
+        return 0;
+    ed_cam_ray(cam, x, y, &o, &r);
+    t = ed_v3_dot(ed_v3_sub(p, o), r);
+    return h.t < t - COVER * (1.0 + fabs(t));
+}
+
 /* ---- the engine ---------------------------------------------------- */
 
 void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
@@ -629,14 +647,14 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
         if (!ic->ok[i])
             continue;
         dd = hypot(ic->xy[2 * i] - sx, ic->xy[2 * i + 1] - sy);
-        if (dd <= bd) {
+        if (dd <= bd && !covered(ic, s, cam, ED_GVP(s, i)->p)) {
             bd = dd;
             best = ED_INF_ENDPOINT;
             bent = (ed_h)i;
             best_p = ED_GVP(s, i)->p;
         }
     }
-    if (best == ED_INF_FREE && ib.de <= ap) {
+    if (best == ED_INF_FREE && ib.de <= ap && !covered(ic, s, cam, ib.pe)) {
         best = ED_INF_ENDPOINT;
         best_p = ib.pe;
         grp = 1;
@@ -647,7 +665,8 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
     }
     if (best == ED_INF_FREE &&
         ed_cam_project(cam, ed_v3_make(0, 0, 0), &x0, &y0) &&
-        hypot(x0 - sx, y0 - sy) <= ap) {
+        hypot(x0 - sx, y0 - sy) <= ap &&
+        !covered(ic, s, cam, ed_v3_make(0, 0, 0))) {
         best = ED_INF_ORIGIN;
         best_p = ed_v3_make(0, 0, 0);
     }
@@ -670,7 +689,7 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
             p = ed_v3_lerp(ED_GVP(s, e->v[0])->p, ED_GVP(s, e->v[1])->p,
                            0.5);
             dd = sdist_pt(cam, p, sx, sy);
-            if (dd <= bd) {
+            if (dd <= bd && !covered(ic, s, cam, p)) {
                 bd = dd;
                 best = ED_INF_MIDPOINT;
                 bent = (ed_h)i;
@@ -683,7 +702,7 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
                 continue;
             u = ED_GUP(s, i);
             dd = sdist_pt(cam, u->c, sx, sy);
-            if (dd <= bd) {
+            if (dd <= bd && !covered(ic, s, cam, u->c)) {
                 bd = dd;
                 best = ED_INF_CENTER;
                 bent = 0;
@@ -691,7 +710,7 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
             }
         }
     }
-    if (best == ED_INF_FREE && ib.dm <= ap) {
+    if (best == ED_INF_FREE && ib.dm <= ap && !covered(ic, s, cam, ib.pm)) {
         best = ED_INF_MIDPOINT;
         best_p = ib.pm;
         grp = 1;
@@ -713,7 +732,9 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
                 continue;
             }
             dd = sdist(seg[0], seg[1], seg[2], seg[3], sx, sy);
-            if (dd <= bd) {
+            if (dd <= bd &&
+                !covered(ic, s, cam, ray_seg(o, r, ED_GVP(s, e->v[0])->p,
+                                             ED_GVP(s, e->v[1])->p))) {
                 bd = dd;
                 best = ED_INF_ONEDGE;
                 bent = (ed_h)i;
@@ -726,7 +747,7 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
             best_p = ray_seg(o, r, ea, eb);
         }
     }
-    if (best == ED_INF_FREE && ib.dg <= ap) {
+    if (best == ED_INF_FREE && ib.dg <= ap && !covered(ic, s, cam, ib.pg)) {
         best = ED_INF_ONEDGE;
         best_p = ib.pg;
         ea = ib.ga;

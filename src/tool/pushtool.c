@@ -7,7 +7,8 @@
  * else.  The last one, at the click, is always done in full.  What the
  * cursor points at is looked up in a copy of the set from before the
  * push.  The distance
- * snaps to points (endpoint, midpoint, on edge) and to faces parallel
+ * snaps to points (endpoint, midpoint, on edge) that are not in the
+ * face's own plane, and to faces parallel
  * to the pushed one ("On Face").  Typed distance: negative goes the
  * other way (before the mouse moves, positive is toward the camera: up
  * for a face on the ground); typed right after a push, it redoes that
@@ -197,9 +198,13 @@ static void track(ed_tctx *c)
         pt.type == ED_INF_CENTER || pt.type == ED_INF_GPOINT ||
         pt.type == ED_INF_ONGUIDE || pt.type == ED_INF_ISECT) {
         dist = ed_v3_dot(ed_v3_sub(pt.p, p0), n);
-        snapped = pt.type;
-        snap_p = pt.p;
-        return;
+        /* a point in the face's own plane (its own edges, as the
+           pointer leaves it) is no snap: the push would be none */
+        if (fabs(dist) > 10.0 * s->tol) {
+            snapped = pt.type;
+            snap_p = pt.p;
+            return;
+        }
     }
     ed_cam_ray(c->cam, (double)lx, (double)ly, &o, &r);
     dist = ray_t(o, r, p0, n);

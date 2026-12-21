@@ -695,6 +695,9 @@ static void tool_ctx(ed_viewport *vp)
 {
     ed_tl_setup(&vp->tc, &vp->cam, &vp->lcam, vp->w, vp->h);
     vp->tc.hidden = vp->app->show_hidden;
+    /* what a face hides is no snap point, where faces hide things */
+    vp->tc.ic->faces = vp->app->face_style != ED_STYLE_WIRE &&
+                       !vp->app->xray && !vp->app->backedges;
     vp->tc.clip = vp->app->placing ? &vp->app->place : &vp->app->clip;
 }
 

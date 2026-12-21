@@ -69,6 +69,9 @@ typedef struct {
     /* the model's sets, so points in groups count too (may be NULL) */
     ed_eset  *const *sets;
     int        nsets;
+    /* 1: a face hides the points and edges behind it (the caller sets
+       it: not in Wireframe, X-ray or Back Edges) */
+    int        faces;
     /* inference memory, in the space of rset (cleared when it changes) */
     ed_iref    ref[ED_INF_REFS];
     int        nextref;

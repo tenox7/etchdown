@@ -59,6 +59,7 @@
  *   export stlsel FILE  binary STL of the selection only
  *   remove FILE
  *   expect counts V E F | expect vcb TEXT | expect tip TEXT
+ *   expect notip TEXT  no tooltip with that text
  *   expect hint NAME | expect valid | expect refused 0|1
  *   expect sel N | expect groups N | expect info TEXT
  *   expect row N [*]TEXT   the Outliner's row N (* : the current one)
@@ -73,6 +74,8 @@
  *                      the best of the 3 x 3 pixels around)
  *   expect patch POS #RRGGBB [TOL]   ... and of all the 7 x 7 pixels
  *                      around: no line crosses there
+ *   expect stroke POS POS #RRGGBB [TOL]   a line of that color from the
+ *                      one to the other, with no gap
  *   expect closed N    open edges of the exported mesh (0: every solid
  *                      closed)
  *   intersect model|sel|ctx   Intersect Faces with ...
@@ -213,6 +216,7 @@ static void ctx(void)
 {
     ed_tl_setup(&C, &CAM, &LCAM, W, H);
     C.hidden = HIDDEN;
+    IC.faces = STYLE != ED_STYLE_WIRE && !XRAY && !BACKE;
 }
 
 /* ---- output -------------------------------------------------------- */
@@ -1119,6 +1123,13 @@ static int run(char *line)
                     break;
             if (i == C.nov)
                 fail("no tooltip \"%s\"%s", p, "");
+        } else if (strcmp(tok[1], "notip") == 0) {
+            p = rest + strlen("notip");
+            p += strspn(p, " \t");
+            for (i = 0; i < C.nov; i++)
+                if (C.ov[i].kind == ED_OV_TEXT && C.ov[i].text != NULL &&
+                    strcmp(C.ov[i].text, p) == 0)
+                    fail("tooltip \"%s\" is shown%s", p, "");
         } else if (strcmp(tok[1], "hint") == 0 && n == 3) {
             if (strcmp(hint_nm[C.hint], tok[2]) != 0)
                 fail("hint is %s, not %s", hint_nm[C.hint], tok[2]);
@@ -1210,6 +1221,50 @@ static int run(char *line)
             d = best;
             if (d > tol)
                 fail("pixel is %s, not %s", msg, tok[3]);
+        } else if (strcmp(tok[1], "stroke") == 0 && (n == 5 || n == 6)) {
+            /* expect stroke POS POS #RRGGBB [TOL]: a line of that color
+               from the one to the other, with no gap */
+            const unsigned char *px, *q;
+            unsigned long want;
+            int pw, ph, tol = n == 6 ? atoi(tok[5]) : 24, d, xx, yy, best;
+            int x1, y1, steps, j, flat, gaps = 0;
+
+            if (!pos(tok[2], &xx, &yy) || !pos(tok[3], &x1, &y1) ||
+                tok[4][0] != '#' || sscanf(tok[4] + 1, "%lx", &want) != 1)
+                return 0;
+            shot(NULL);
+            px = ed_sw_pixels(BE, &pw, &ph);
+            if (xx < 1 || yy < 1 || xx >= pw - 1 || yy >= ph - 1 || x1 < 1 ||
+                y1 < 1 || x1 >= pw - 1 || y1 >= ph - 1)
+                return 0;
+            flat = abs(x1 - xx) >= abs(y1 - yy);
+            steps = flat ? abs(x1 - xx) : abs(y1 - yy);
+            /* a step along the longer side at a time: one of the three
+               pixels across the line there */
+            for (j = 0; j <= steps; j++) {
+                i = steps > 0 ? xx + (x1 - xx) * j / steps : xx;
+                k = steps > 0 ? yy + (y1 - yy) * j / steps : yy;
+                best = 999;
+                for (d = -1; d <= 1; d++) {
+                    int c;
+
+                    q = px + 3 * ((long)(k + (flat ? d : 0)) * pw + i +
+                                  (flat ? 0 : d));
+                    c = abs(q[0] - (int)((want >> 16) & 0xFF));
+                    if (abs(q[1] - (int)((want >> 8) & 0xFF)) > c)
+                        c = abs(q[1] - (int)((want >> 8) & 0xFF));
+                    if (abs(q[2] - (int)(want & 0xFF)) > c)
+                        c = abs(q[2] - (int)(want & 0xFF));
+                    if (c < best)
+                        best = c;
+                }
+                if (best > tol)
+                    gaps++;
+            }
+            if (gaps > 0) {
+                ed_snprintf(msg, sizeof msg, "%d of %d", gaps, steps + 1);
+                fail("the line to %s has gaps: %s pixels", tok[3], msg);
+            }
         } else if (strcmp(tok[1], "patch") == 0 && (n == 4 || n == 5)) {
             /* expect patch POS #RRGGBB [TOL]: all the 7 x 7 pixels */
             const unsigned char *px, *q;

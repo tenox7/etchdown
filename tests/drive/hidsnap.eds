@@ -1,0 +1,70 @@
+# What a face hides is no snap point, where faces hide things (not in
+# Wireframe, X-ray or Back Edges).  And Push/Pull takes no snap to a
+# point in the pushed face's own plane: the pointer crosses the face's
+# edges as it leaves it, and the push was 0 there.
+size 800 600
+view iso
+tool rect
+click @0,0,0
+type 100,100
+tool push
+click @50,50,0
+type 40
+expect counts 8 12 6
+extents
+style shaded
+# the far bottom corner and the far edges are behind the faces
+tool line
+move @100,100,0
+expect notip Endpoint
+expect tip On Face
+move @100,100,20
+expect notip Midpoint
+expect tip On Face
+move @30,100,0
+expect notip On Edge
+expect tip On Face
+# a corner and an edge in view are snap points still
+move @0,0,40
+expect tip Endpoint
+move @50,0,40
+expect tip Midpoint
+move @0,0,10
+expect tip On Edge
+# X-ray shows what is behind: a snap point again
+style xray 1
+move @100,100,0
+expect tip Endpoint
+style xray 0
+style wire
+move @100,100,0
+expect tip Endpoint
+style shaded
+esc
+# a rectangle on the top: over the far bottom edge, behind the top, the
+# corner stays on the top
+tool rect
+click @20,20,40
+move @30,100,0
+expect notip On Edge
+esc
+# Push/Pull from the ground: the pointer leaves the square over its far
+# edge and its far corner; the height stays
+new
+view iso
+tool rect
+click @0,0,0
+type 100,100
+extents
+tool push
+click @60,60,0
+move @100,60,0
+expect notip On Edge
+move @100,100,0
+expect notip Endpoint
+move @60,100,0
+expect notip On Edge
+move @100,100,40
+type 50
+expect counts 8 12 6
+expect box 0,0,0 100,100,50
