@@ -20,7 +20,7 @@ DOC_O  = src/doc/undo.o src/doc/model.o src/doc/outline.o \
          src/doc/printer.o src/doc/solidop.o \
          src/doc/material.o
 IO_O   = src/io/etd.o src/io/export.o src/io/autosave.o src/io/zip.o \
-         src/io/stlin.o src/io/pcheck.o
+         src/io/stlin.o src/io/pcheck.o src/io/inflate.o src/io/meshin.o
 VCB_O  = src/vcb/parse.o src/vcb/format.o src/cmd/cmd.o src/cmd/icon.o \
          src/cmd/bind.o
 VIEW_O = src/view/camera.o src/view/nav.o src/view/pick.o \
@@ -90,7 +90,8 @@ HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/geom/solid.h src/geom/csg.h src/doc/solidop.h \
        src/doc/material.h \
        src/doc/undo.h src/doc/model.h src/io/etd.h src/io/export.h \
-       src/io/pcheck.h \
+       src/io/pcheck.h src/io/zip.h src/io/stlin.h src/io/inflate.h \
+       src/io/meshin.h \
        src/io/autosave.h \
        src/vcb/vcb.h src/cmd/cmd.h src/cmd/bind.h \
        src/cmd/icon.h src/ui/toolbar.h \

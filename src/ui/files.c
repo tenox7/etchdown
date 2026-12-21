@@ -28,6 +28,7 @@
 #include "io/export.h"
 #include "io/autosave.h"
 #include "io/stlin.h"
+#include "io/meshin.h"
 #include "ui/app.h"
 #include "ui/viewport.h"
 
@@ -513,8 +514,26 @@ void ed_file_open(ed_app *a)
 }
 
 /* File > Import > STL: a new group, selected, then Zoom Extents */
-void ed_file_import(ed_app *a)
+static double mm_of(const char *u)
 {
+    static const char *const nm[] = { "mm", "cm", "m", "in", "ft" };
+    static const double mm[] = { 1.0, 10.0, 1000.0, 25.4, 304.8 };
+    int i;
+
+    for (i = 0; i < 5; i++)
+        if (u != NULL && strcmp(u, nm[i]) == 0)
+            return mm[i];
+    return 1000.0;
+}
+
+/* File > Import: STL, OBJ or 3MF, as a group.  The file's own bytes say
+   what it is (a 3MF chosen as STL is read as 3MF).  An OBJ has the
+   units and the up axis that the OBJ export writes (objUnits, objUp). */
+void ed_file_import(ed_app *a, int fmt)
+{
+    static const char *const exts[3] = { ".stl", ".obj", ".3mf" };
+    static const int titles[3] = { ED_FS_T_IMPORT, ED_FS_T_IMPOBJ,
+                                   ED_FS_T_IMP3MF };
     static char dir[1024];
     char path[1024], err[600], msg[1300], num[32], num2[32];
     char *data;
@@ -527,7 +546,7 @@ void ed_file_import(ed_app *a)
         ed_vp_stop(a->vp);
     if (dir[0] == '\0')
         dir_of(a->path, dir, sizeof dir);
-    if (!choose(a, ED_FS_T_IMPORT, ".stl", NULL, dir, path, sizeof path,
+    if (!choose(a, titles[fmt], exts[fmt], NULL, dir, path, sizeof path,
                 NULL))
         return;
     dir_of(path, dir, sizeof dir);
@@ -536,7 +555,9 @@ void ed_file_import(ed_app *a)
         tell(a, 0, msg);
         return;
     }
-    nt = ed_stl_parse(data, len, &tri, err, sizeof err);
+    nt = ed_mesh_parse(data, len, path, mm_of(a->res.obj_units),
+                       a->res.obj_up == NULL || a->res.obj_up[0] != 'z',
+                       &tri, err, sizeof err);
     ed_free(data);
     if (nt < 0) {
         ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT), err);
@@ -608,18 +629,6 @@ int ed_file_save(ed_app *a)
     if (a->path[0] == '\0')
         return ed_file_save_as(a);
     return save_to(a, a->path);
-}
-
-static double mm_of(const char *u)
-{
-    static const char *const nm[] = { "mm", "cm", "m", "in", "ft" };
-    static const double mm[] = { 1.0, 10.0, 1000.0, 25.4, 304.8 };
-    int i;
-
-    for (i = 0; i < 5; i++)
-        if (u != NULL && strcmp(u, nm[i]) == 0)
-            return mm[i];
-    return 1000.0;
 }
 
 /* Tools > Print Check: the check an STL export makes, with no file. */

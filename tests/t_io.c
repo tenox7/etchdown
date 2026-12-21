@@ -12,6 +12,8 @@
 #include "io/zip.h"
 #include "io/autosave.h"
 #include "io/stlin.h"
+#include "io/inflate.h"
+#include "io/meshin.h"
 #include "geom/solid.h"
 #include "doc/printer.h"
 
@@ -920,6 +922,298 @@ static void t_printer(void)
     ed_md_free(&m);
 }
 
+
+/* ---- inflate, ZIP members, OBJ and 3MF in --------------------------- */
+
+/* deflate data from zlib: a stored block, the fixed codes, codes of the
+   block's own */
+/* stored: 65 bytes */
+static const unsigned char z_stored[] = {
+    1, 60, 0, 195, 255, 69, 116, 99, 104, 68, 111, 119, 110, 32, 48, 58,
+    32, 112, 117, 115, 104, 44, 32, 112, 117, 108, 108, 44, 32, 112, 117,
+    115, 104, 44, 32, 112, 117, 108, 108, 46, 32, 69, 116, 99, 104, 68,
+    111, 119, 110, 32, 55, 58, 32, 112, 117, 115, 104, 44, 32, 112, 117,
+    108, 108, 44, 32
+};
+
+/* fixed: 33 bytes */
+static const unsigned char z_fixed[] = {
+    115, 45, 73, 206, 112, 201, 47, 207, 83, 48, 176, 82, 40, 40, 45, 206,
+    208, 1, 146, 57, 57, 58, 72, 108, 61, 5, 87, 152, 26, 115, 84, 53, 0
+};
+
+/* dynamic: 406 bytes */
+static const unsigned char z_dynamic[] = {
+    21, 82, 91, 18, 4, 17, 12, 188, 138, 171, 117, 76, 35, 30, 19, 12,
+    247, 223, 172, 159, 148, 84, 209, 79, 52, 82, 176, 139, 144, 40, 231,
+    0, 133, 55, 232, 23, 228, 225, 67, 189, 36, 59, 199, 241, 145, 229,
+    50, 32, 46, 225, 122, 252, 5, 67, 83, 210, 98, 21, 116, 54, 32, 62,
+    34, 117, 223, 123, 66, 13, 54, 70, 234, 248, 172, 84, 85, 197, 181,
+    186, 166, 131, 156, 125, 119, 120, 79, 37, 151, 223, 196, 42, 91, 4,
+    100, 86, 219, 104, 219, 16, 4, 130, 182, 98, 58, 236, 112, 172, 168,
+    182, 35, 53, 25, 135, 150, 112, 29, 33, 135, 78, 134, 151, 70, 147,
+    51, 83, 52, 106, 196, 251, 30, 148, 158, 71, 90, 85, 90, 187, 112,
+    142, 61, 5, 31, 98, 174, 233, 220, 32, 66, 40, 227, 138, 218, 175,
+    100, 95, 58, 39, 41, 119, 5, 87, 253, 65, 247, 241, 143, 96, 56, 185,
+    169, 40, 63, 188, 146, 117, 110, 124, 95, 8, 180, 171, 209, 13, 226,
+    236, 168, 123, 210, 148, 62, 225, 63, 140, 33, 22, 144, 71, 11, 151,
+    9, 18, 67, 7, 241, 194, 183, 206, 173, 234, 131, 178, 102, 107, 102,
+    186, 140, 243, 184, 95, 40, 213, 121, 92, 182, 42, 86, 72, 103, 40,
+    146, 153, 74, 80, 113, 149, 97, 61, 189, 59, 186, 189, 224, 247, 9,
+    243, 40, 198, 214, 208, 33, 195, 218, 254, 63, 124, 187, 194, 92, 16,
+    245, 177, 193, 191, 10, 151, 130, 157, 63, 141, 38, 87, 2, 222, 204,
+    200, 75, 153, 206, 209, 149, 43, 239, 158, 175, 179, 239, 243, 209,
+    32, 182, 214, 30, 206, 49, 202, 29, 121, 212, 41, 11, 169, 125, 7, 17,
+    92, 184, 240, 244, 255, 86, 108, 79, 193, 171, 128, 81, 224, 153, 80,
+    130, 81, 82, 40, 239, 12, 132, 48, 200, 117, 50, 223, 243, 78, 152,
+    241, 166, 182, 60, 74, 5, 220, 167, 152, 44, 232, 134, 162, 153, 239,
+    32, 58, 217, 243, 19, 185, 178, 56, 87, 120, 25, 50, 243, 174, 196,
+    100, 106, 185, 242, 52, 135, 204, 90, 243, 3, 63, 196, 243, 119, 207,
+    35, 145, 239, 223, 171, 37, 47, 224, 53, 131, 37, 65, 244, 178, 120,
+    62, 228, 120, 146, 152, 55, 224, 120, 208, 240, 212, 243, 15
+};
+
+/* what z_stored and z_fixed hold (60 bytes of it), and z_dynamic */
+static void plain(char *a, char *b)
+{
+    static const char abc[] = "aaaaaabbbcdeeeeeefghiijkl mnoo pqrstu";
+    unsigned long x = 1;
+    int i;
+
+    a[0] = '\0';
+    for (i = 0; i < 4; i++)
+        sprintf(a + strlen(a), "EtchDown %d: push, pull, push, pull. ",
+                i * 7 % 13);
+    for (i = 0; i < 700; i++) {
+        x = (x * 1103515245UL + 12345UL) & 0x7fffffffUL;
+        b[i] = abc[(x >> 16) % 37];
+    }
+}
+
+static void t_inflate(void)
+{
+    char a[200], b[700];
+    ed_u8 out[800];
+    long n;
+
+    plain(a, b);
+    n = ed_inflate(z_stored, sizeof z_stored, out, sizeof out);
+    ED_CHECK(n == 60 && memcmp(out, a, 60) == 0);
+    n = ed_inflate(z_fixed, sizeof z_fixed, out, sizeof out);
+    ED_CHECK(n == 60 && memcmp(out, a, 60) == 0);
+    n = ed_inflate(z_dynamic, sizeof z_dynamic, out, sizeof out);
+    ED_CHECK(n == 700 && memcmp(out, b, 700) == 0);
+    /* no room, cut short, not deflate data: refused, nothing past cap */
+    out[59] = 0x55;
+    ED_CHECK(ed_inflate(z_fixed, sizeof z_fixed, out, 59) == -1);
+    ED_CHECK(out[59] == 0x55);
+    ED_CHECK(ed_inflate(z_dynamic, sizeof z_dynamic - 20, out,
+                        sizeof out) == -1);
+    ED_CHECK(ed_inflate(z_dynamic, 3, out, sizeof out) == -1);
+    ED_CHECK(ed_inflate((const ed_u8 *)"\007\377\377", 3, out,
+                        sizeof out) == -1);
+    ED_CHECK(ed_inflate(z_fixed, 0, out, sizeof out) == -1);
+}
+
+static void t_zipget(void)
+{
+    ed_zip z;
+    ed_sbuf b;
+    char *o, err[200], nm[40];
+    size_t n;
+
+    ed_sb_init(&b);
+    ed_zip_begin(&z, &b);
+    ed_zip_add(&z, "3D/3dmodel.model", "<model/>", 8);
+    ed_zip_add(&z, "empty", "", 0);
+    ed_zip_end(&z);
+    ED_CHECK(ed_zip_get(b.s, b.n, "/3d/3DMODEL.model", &o, &n, err,
+                        sizeof err) && n == 8 &&
+             strcmp(o, "<model/>") == 0);
+    ed_free(o);
+    ED_CHECK(ed_zip_get(b.s, b.n, "empty", &o, &n, err, sizeof err) &&
+             n == 0);
+    ed_free(o);
+    ED_CHECK(!ed_zip_get(b.s, b.n, "nope", &o, &n, err, sizeof err) &&
+             o == NULL && err[0] != '\0');
+    ED_CHECK(ed_zip_name(b.s, b.n, 1, nm, sizeof nm) &&
+             strcmp(nm, "empty") == 0);
+    ED_CHECK(!ed_zip_name(b.s, b.n, 2, nm, sizeof nm));
+    /* a byte of the data changed: the CRC tells; half a file: refused */
+    b.s[30 + 16 + 2] ^= 1;
+    ED_CHECK(!ed_zip_get(b.s, b.n, "3D/3dmodel.model", &o, &n, err,
+                         sizeof err));
+    ED_CHECK(!ed_zip_get(b.s, b.n / 2, "empty", &o, &n, err, sizeof err));
+    ED_CHECK(!ed_zip_get("PK", 2, "empty", &o, &n, err, sizeof err));
+    ed_sb_free(&b);
+}
+
+/* twice the area of the triangles, summed (they lie in a z plane) */
+static double area2(const double *t, long n)
+{
+    double a = 0.0;
+    long i;
+
+    for (i = 0; i < n; i++, t += 9)
+        a += fabs((t[3] - t[0]) * (t[7] - t[1]) -
+                  (t[6] - t[0]) * (t[4] - t[1]));
+    return a;
+}
+
+static void t_objin(void)
+{
+    /* an L (a notch: no fan from its first corner is right), corners
+       as v/vt/vn and from the end; then a triangle */
+    static const char obj[] =
+        "# test\n"
+        "o L\r\n"
+        "v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 1 0\nv 1 2 0\nv 0 2 0\n"
+        "vn 0 0 1\n"
+        "f 3/1/1 4/2/1 5//1 6 1 2\n"
+        "v 5 0 0\nv 6 0 0\nv 5 1 0\n"
+        "f -3 -2 -1\n";
+    static const char bad1[] = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n";
+    static const char bad2[] = "v 0 zero 0\n";
+    static const char yup[] = "v 1 2 3\nv 4 5 6\nv 7 8 10\nf 1 2 3\n";
+    double *tri;
+    char err[200];
+    long n;
+    int i;
+
+    n = ed_obj_parse(obj, sizeof obj - 1, 1.0, 0, &tri, err, sizeof err);
+    ED_CHECK(n == 5);
+    ED_CHECK_NEAR(area2(tri, 4), 6.0, 1e-12);    /* the L: area 3 */
+    ED_CHECK_NEAR(area2(tri + 36, 1), 1.0, 1e-12);
+    for (i = 0; i < 4; i++)                     /* each turns as the L */
+        ED_CHECK((tri[9 * i + 3] - tri[9 * i]) *
+                 (tri[9 * i + 7] - tri[9 * i + 1]) -
+                 (tri[9 * i + 6] - tri[9 * i]) *
+                 (tri[9 * i + 4] - tri[9 * i + 1]) > 0.0);
+    ed_free(tri);
+    /* 10 mm a unit, Y up: (x, y, z) is (10 x, -10 z, 10 y) */
+    n = ed_obj_parse(yup, sizeof yup - 1, 10.0, 1, &tri, err, sizeof err);
+    ED_CHECK(n == 1);
+    ED_CHECK_NEAR(tri[0], 10.0, 1e-12);
+    ED_CHECK_NEAR(tri[1], -30.0, 1e-12);
+    ED_CHECK_NEAR(tri[2], 20.0, 1e-12);
+    ED_CHECK_NEAR(tri[7], -100.0, 1e-12);
+    ed_free(tri);
+    ED_CHECK(ed_obj_parse(bad1, sizeof bad1 - 1, 1.0, 0, &tri, err,
+                          sizeof err) == -1 && err[0] != '\0');
+    ED_CHECK(ed_obj_parse(bad2, sizeof bad2 - 1, 1.0, 0, &tri, err,
+                          sizeof err) == -1);
+    ED_CHECK(ed_obj_parse("hello\n", 6, 1.0, 0, &tri, err,
+                          sizeof err) == -1);
+    ED_CHECK(ed_mesh_kind("PK\003\004", 4, "a.stl") == ED_MK_3MF);
+    ED_CHECK(ed_mesh_kind("v 0 0 0", 7, "A.OBJ") == ED_MK_OBJ);
+    ED_CHECK(ed_mesh_kind("solid", 5, "a.stl") == ED_MK_STL);
+}
+
+/* Files that are damaged: bytes changed, the end cut off.  Whatever
+   the readers say, they must come back (no reads past the data). */
+static void t_damaged(void)
+{
+    static const char obj[] =
+        "o box\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0.5 0.5 1\n"
+        "f 1 2 3 4\nf 1/1 2/2 5/3\nf -1 -2 -3\n";
+    ed_model m;
+    ed_xmesh x;
+    ed_sbuf b;
+    double *tri;
+    char err[200], *buf;
+    ed_u8 out[900], z[420];
+    unsigned long r = 7;
+    size_t n, k;
+    long nt;
+    int i, j;
+
+    ed_md_init(&m);
+    box(&m, 0, 20, 20, 20);
+    ed_xm_build(&x, &m);
+    ed_sb_init(&b);
+    ed_xm_3mf(&x, &b);
+    buf = (char *)ed_malloc(b.n + 1);
+    for (i = 0; i < 3000; i++) {
+        memcpy(buf, b.s, b.n);
+        n = b.n;
+        for (j = 0; j < 1 + i % 4; j++) {
+            r = (r * 1103515245UL + 12345UL) & 0x7fffffffUL;
+            k = (size_t)(r >> 8) % n;
+            buf[k] = (char)(buf[k] ^ (1 << (r & 7)));
+        }
+        if (i % 5 == 0) {
+            r = (r * 1103515245UL + 12345UL) & 0x7fffffffUL;
+            n = (size_t)(r >> 8) % (n + 1);
+        }
+        nt = ed_3mf_parse(buf, n, &tri, err, sizeof err);
+        if (nt >= 0)
+            ed_free(tri);
+        /* the model part alone, as XML that may be broken */
+        nt = ed_mesh_parse(buf + n / 3, n - n / 3, "a.3mf", 1.0, 0, &tri,
+                           err, sizeof err);
+        if (nt >= 0)
+            ed_free(tri);
+    }
+    ed_free(buf);
+    for (i = 0; i < 3000; i++) {
+        memcpy(z, z_dynamic, sizeof z_dynamic);
+        n = sizeof z_dynamic;
+        r = (r * 1103515245UL + 12345UL) & 0x7fffffffUL;
+        k = (size_t)(r >> 8) % n;
+        z[k] = (ed_u8)(z[k] ^ (1 << (r & 7)));
+        if (i % 3 == 0)
+            n = (size_t)(r >> 12) % (n + 1);
+        ED_CHECK(ed_inflate(z, n, out, sizeof out) <= (long)sizeof out);
+    }
+    buf = (char *)ed_malloc(sizeof obj);
+    for (i = 0; i < 3000; i++) {
+        memcpy(buf, obj, sizeof obj);
+        n = sizeof obj - 1;
+        r = (r * 1103515245UL + 12345UL) & 0x7fffffffUL;
+        k = (size_t)(r >> 8) % n;
+        buf[k] = (char)(buf[k] ^ (1 << (r & 7)));
+        if (i % 3 == 0)
+            n = (size_t)(r >> 12) % (n + 1);
+        nt = ed_obj_parse(buf, n, 1.0, i & 1, &tri, err, sizeof err);
+        if (nt >= 0)
+            ed_free(tri);
+    }
+    ed_free(buf);
+    ed_sb_free(&b);
+    ed_xm_free(&x);
+    ed_md_free(&m);
+    ED_CHECK(1);
+}
+
+/* 3MF: what the export wrote comes back, triangle for triangle */
+static void t_3mfin(void)
+{
+    ed_model m;
+    ed_xmesh x;
+    ed_sbuf b;
+    double *tri;
+    char err[200];
+    long nt;
+
+    ed_md_init(&m);
+    box(&m, 0, 20, 20, 20);
+    ed_xm_build(&x, &m);
+    ed_sb_init(&b);
+    ed_xm_3mf(&x, &b);
+    nt = ed_3mf_parse(b.s, b.n, &tri, err, sizeof err);
+    ED_CHECK(nt == x.nt && nt == 12);
+    ed_free(tri);
+    ED_CHECK(ed_mesh_parse(b.s, b.n, "x.stl", 1.0, 0, &tri, err,
+                           sizeof err) == 12);
+    ed_free(tri);
+    /* cut short: no central directory */
+    ED_CHECK(ed_3mf_parse(b.s, b.n - 30, &tri, err, sizeof err) == -1 &&
+             err[0] != '\0');
+    ed_sb_free(&b);
+    ed_xm_free(&x);
+    ed_md_free(&m);
+}
+
 void t_io(void)
 {
     t_printer();
@@ -933,5 +1227,10 @@ void t_io(void)
     t_stl();
     t_3mf();
     t_stlin();
+    t_inflate();
+    t_zipget();
+    t_objin();
+    t_3mfin();
+    t_damaged();
     t_autosave();
 }

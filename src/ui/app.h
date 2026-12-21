@@ -27,7 +27,7 @@ enum { ED_FS_UNTITLED, ED_FS_TITLE, ED_FS_MODIFIED, ED_FS_ASK_SAVE,
        ED_FS_RECOVER, ED_FS_RECOVER_YES, ED_FS_RECOVER_NO, ED_FS_RECOVERED,
        ED_FS_AS_FAIL, ED_FS_NOTHING_SEL, ED_FS_T_3MF, ED_FS_T_IMPORT,
        ED_FS_CANT_IMPORT, ED_FS_NO_TRIS, ED_FS_IMPORTED, ED_FS_PC_ANYWAY,
-       ED_FS_PC_NOTHING, ED_FS_PC_SUM,
+       ED_FS_PC_NOTHING, ED_FS_PC_SUM, ED_FS_T_IMPOBJ, ED_FS_T_IMP3MF,
        ED_FS_PC_KIND,                   /* one per ED_PC_*, with a %s */
        ED_FS_COUNT = ED_FS_PC_KIND + ED_PC_KINDS };
 
@@ -289,7 +289,7 @@ int  ed_file_open_path(ed_app *a, const char *path);   /* 1: opened */
 int  ed_file_save(ed_app *a);           /* 1: saved */
 int  ed_file_save_as(ed_app *a);
 void ed_file_export(ed_app *a, int fmt);    /* 0 STL, 1 OBJ, 2 3MF */
-void ed_file_import(ed_app *a);             /* STL */
+void ed_file_import(ed_app *a, int fmt);    /* 0 STL, 1 OBJ, 2 3MF */
 void ed_file_print_check(ed_app *a);        /* Tools > Print Check */
 int  ed_file_keep(ed_app *a);           /* before the model goes: 1 go on
                                            (saved, or the user lets the

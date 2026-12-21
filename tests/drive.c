@@ -32,7 +32,7 @@
  *   tag rename OLD NEW   the Tags window (NAME: one word here)
  *   hide | unhide     Edit > Hide (the selected groups), Unhide All
  *   new               File > New
- *   import FILE [raw] File > Import > STL (raw: no merging)
+ *   import FILE [raw] File > Import: STL, OBJ, 3MF (raw: no merging)
  *   outline           print the Outliner's rows
  *   olpick N [open]   a click (double-click) on the Outliner's row N
  *   reverse | delguides
@@ -96,6 +96,7 @@
 #include "tool/tool.h"
 #include "doc/outline.h"
 #include "io/stlin.h"
+#include "io/meshin.h"
 #include "view/pick.h"
 #include "view/nav.h"
 #include "render/msnap.h"
@@ -1012,8 +1013,8 @@ static int run(char *line)
         if (!QUIET)
             printf("  %s%s\n", k == ED_G_OK ? "done" : "refused: ", M.err);
     } else if (IS("import") && n >= 2) {
-        /* import FILE [raw]: STL as a group (raw: triangles, not
-           merged) */
+        /* import FILE [raw]: STL, OBJ (meters, Y up) or 3MF as a group
+           (raw: triangles, not merged) */
         char err[300], *data;
         size_t len;
         double *tri;
@@ -1024,7 +1025,8 @@ static int run(char *line)
         if (!ed_file_read(tok[1], &data, &len, err, sizeof err)) {
             fail("import: %s%s", err, "");
         } else {
-            nt = ed_stl_parse(data, len, &tri, err, sizeof err);
+            nt = ed_mesh_parse(data, len, tok[1], 1000.0, 1, &tri, err,
+                               sizeof err);
             ed_free(data);
             if (nt < 0) {
                 C.refused = 1;

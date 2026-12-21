@@ -16,6 +16,8 @@ type 10
 expect counts 56 84 32
 export stl etdimp.stl
 export stla etdimp2.stl
+export obj etdimp.obj
+export 3mf etdimp.3mf
 new
 import etdimp.stl
 expect refused 0
@@ -32,11 +34,54 @@ expect valid
 leave
 import etdimp.stl raw
 expect groups 2
-# not an STL
-export obj etdimp.obj
+# OBJ (meters, Y up, as the export writes it; its faces have 4 and 24
+# corners) and 3MF come back the same
+new
 import etdimp.obj
+expect refused 0
+expect groups 1
+expect info Solid Group
+enter
+expect counts 56 84 32
+expect valid
+expect vertex 0,0,0
+expect vertex 20,20,20
+leave
+new
+import etdimp.3mf
+expect refused 0
+expect groups 1
+expect info Solid Group
+enter
+expect counts 56 84 32
+expect valid
+expect vertex 0,0,0
+expect vertex 20,20,20
+leave
+# 3MF files as other programs write them.  Deflated, in inches, one
+# cube used twice by components (the second 2 x and moved), the build
+# item moved up:
+new
+import tests/drive/twice.3mf
+expect refused 0
+expect groups 1
+expect box 0,0,25.4 101.6,50.8,76.2
+enter
+expect counts 16 24 12
+expect valid
+leave
+# the mesh in another part of the package (the production extension)
+new
+import tests/drive/parts.3mf
+expect refused 0
+expect box 5,5,0 15,15,10
+enter
+expect counts 8 12 6
+leave
+# not a mesh file
+import tests/drive/import.eds
 expect refused 1
-expect groups 2
 remove etdimp.stl
 remove etdimp2.stl
 remove etdimp.obj
+remove etdimp.3mf
