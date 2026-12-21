@@ -171,6 +171,21 @@ static int place(ed_model *m, ed_eset *r)
     return 1;
 }
 
+/* Outer Shell: the hollows of scratch r, and what is in them, go.
+   (A hollow is a shell inside another shell: ed_sd_inner.) */
+static int outer(ed_eset *r)
+{
+    ed_hvec ev;
+    int rc = ED_G_OK;
+
+    memset(&ev, 0, sizeof ev);
+    if (ed_sd_inner(r, &ev) > 0 &&
+        ed_g_erase(r, ev.a, ev.n, NULL) == ED_G_FAIL)
+        rc = ED_G_FAIL;
+    ed_hv_free(&ev);
+    return rc;
+}
+
 /* one Boolean operation of scratch sets a and b into a new scratch r;
    ED_G_* */
 static int boolop(ed_eset *r, ed_eset *a, ed_eset *b, int op, double tol)
@@ -186,7 +201,7 @@ int ed_md_solid(ed_model *m, int op, ed_h a, ed_h b)
     };
     ed_eset A, B, R;
     double tol = m->s.tol;
-    int rc = ED_G_OK, k, made = 0, p;
+    int rc = ED_G_OK, k, made = 0, p, shell = op == ED_SO_SHELL;
 
     m->err[0] = '\0';
     if (op < 0 || op >= ED_SO_COUNT || a == b ||
@@ -194,11 +209,11 @@ int ed_md_solid(ed_model *m, int op, ed_h a, ed_h b)
         say(m, "Pick two solid groups.");
         return ED_G_FAIL;
     }
-    if (op == ED_SO_SHELL)
-        op = ED_SO_UNION;
     take(m, a, &A);
     take(m, b, &B);
     ed_md_begin(m, op_name[op]);
+    if (shell)
+        op = ED_SO_UNION;
     ed_md_sel_clear(m);
     for (k = 0; k < (op == ED_SO_SPLIT ? 3 : 1) && rc != ED_G_FAIL; k++) {
         if (op == ED_SO_SPLIT)
@@ -208,6 +223,8 @@ int ed_md_solid(ed_model *m, int op, ed_h a, ed_h b)
             rc = boolop(&R, &A, &B, op == ED_SO_UNION ? ED_BOOL_UNION :
                         op == ED_SO_INTERSECT ? ED_BOOL_INTERSECT :
                         ED_BOOL_SUBTRACT, tol);
+        if (rc == ED_G_OK && shell)
+            rc = outer(&R);
         if (rc == ED_G_OK) {
             p = place(m, &R);
             if (p < 0)
@@ -263,6 +280,8 @@ int ed_md_solid_sel(ed_model *m, int op)
         ed_g_free(&B);
         A = R;
     }
+    if (rc == ED_G_OK && op == ED_SO_SHELL)
+        rc = outer(&A);
     ed_md_begin(m, op_name[op]);
     ed_md_sel_clear(m);
     if (rc == ED_G_OK) {

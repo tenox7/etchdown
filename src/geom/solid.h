@@ -55,4 +55,10 @@ typedef struct {
 void ed_sd_check(ed_eset *s, ed_sreport *r);
 void ed_sd_free(ed_sreport *r);
 
+/* The edges of every closed shell of solid s that lies inside another
+   one, into edges: a hollow, and what is in it.  Outer Shell erases
+   them.  Returns the shells found.  (Which shell is in which is found
+   by a ray from a point of the one through the faces of the other.) */
+int  ed_sd_inner(ed_eset *s, ed_hvec *edges);
+
 #endif

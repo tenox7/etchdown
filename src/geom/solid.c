@@ -739,6 +739,92 @@ void ed_sd_check(ed_eset *s, ed_sreport *r)
     ed_free(bx);
 }
 
+int ed_sd_inner(ed_eset *s, ed_hvec *edges)
+{
+    int nf = ED_GN(s, ED_GF), ne = ED_GN(s, ED_GE), f, g, k, n = 0;
+    int *us;
+    ed_u8 *none, *in, *em;
+    ed_box *bx;
+    ed_h l, c, c0, c2;
+    ed_v3 p, dir;
+
+    if (nf <= 1)
+        return 0;
+    us = (int *)ed_malloc((size_t)nf * sizeof(int));
+    none = (ed_u8 *)ed_malloc((size_t)nf);
+    in = (ed_u8 *)ed_malloc((size_t)nf);
+    em = (ed_u8 *)ed_malloc((size_t)ne + 1);
+    bx = (ed_box *)ed_malloc((size_t)nf * sizeof(ed_box));
+    memset(none, 0, (size_t)nf);
+    memset(in, 0, (size_t)nf);
+    memset(em, 0, (size_t)ne + 1);
+    for (f = 0; f < nf; f++) {
+        us[f] = f;
+        ed_box_clear(&bx[f]);
+    }
+    /* the shells: faces that meet at an edge are of one */
+    for (f = 1; f < nf; f++) {
+        if (!ed_g_alive(s, ED_GF, (ed_h)f))
+            continue;
+        for (l = GF(f)->l; l != 0; l = GL(l)->n) {
+            c0 = c = GL(l)->c;
+            do {
+                for (c2 = GC(c)->rn; c2 != c; c2 = GC(c2)->rn)
+                    join(us, f, (int)ed_g_cface(s, c2));
+                c = GC(c)->n;
+            } while (c != c0);
+        }
+    }
+    for (f = 1; f < nf; f++) {
+        if (!ed_g_alive(s, ED_GF, (ed_h)f))
+            continue;
+        g = root(us, f);
+        c0 = c = GL(GF(f)->l)->c;
+        do {
+            ed_box_add(&bx[g], ed_g_pos(s, ed_g_cfrom(s, c)));
+            c = GC(c)->n;
+        } while (c != c0);
+    }
+    dir = ed_v3_norm(ed_v3_make(0.4731, 0.3517, 0.8078));
+    for (f = 1; f < nf; f++) {
+        if (!ed_g_alive(s, ED_GF, (ed_h)f) || root(us, f) != f ||
+            !ed_g_fsample(s, (ed_h)f, &p))
+            continue;
+        k = 0;
+        for (g = 1; g < nf && !k; g++)
+            if (g != f && ed_g_alive(s, ED_GF, (ed_h)g) &&
+                root(us, g) == g && p.x >= bx[g].lo.x &&
+                p.x <= bx[g].hi.x && p.y >= bx[g].lo.y &&
+                p.y <= bx[g].hi.y && p.z >= bx[g].lo.z &&
+                p.z <= bx[g].hi.z)
+                k = inside(s, p, g, us, none, dir);
+        if (k) {
+            in[f] = 1;
+            n++;
+        }
+    }
+    for (f = 1; f < nf && n > 0; f++) {
+        if (!ed_g_alive(s, ED_GF, (ed_h)f) || !in[root(us, f)])
+            continue;
+        for (l = GF(f)->l; l != 0; l = GL(l)->n) {
+            c0 = c = GL(l)->c;
+            do {
+                if (!em[GC(c)->e]) {
+                    em[GC(c)->e] = 1;
+                    ed_hv_push(edges, GC(c)->e);
+                }
+                c = GC(c)->n;
+            } while (c != c0);
+        }
+    }
+    ed_free(us);
+    ed_free(none);
+    ed_free(in);
+    ed_free(em);
+    ed_free(bx);
+    return n;
+}
+
 void ed_sd_free(ed_sreport *r)
 {
     ed_free(r->is);
