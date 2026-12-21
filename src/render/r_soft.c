@@ -44,7 +44,10 @@
  * 4.1), lit by one light from the upper left of the viewer.  Edges are
  * tested against the depth buffer with a pixel's slack: a line shows
  * where it is not behind every surface in the 3 x 3 pixels around it,
- * so a face's own edges show and the edges behind it do not.
+ * so a face's own edges show and the edges behind it do not.  An edge
+ * in an inside corner is behind both its faces at every pixel center
+ * around it, by what their depths change in a pixel: it gets that much
+ * more slack (of the face that changes less), or it shows with gaps.
  */
 #include <stdio.h>
 #include <string.h>
@@ -66,6 +69,8 @@
 #define ZMAX   268435456.0      /* 2^28 depth steps over the model */
 #define ZEDGE  4096             /* an edge this far behind still shows */
 #define ZSAME  2048             /* the same surface, drawn again */
+#define ZSLACK 4194304.0        /* the most an edge between two faces
+                                   gets on top of ZEDGE (see fsl) */
 #define ZFRAMES 6               /* frames from one clear to the next, */
 #define ZFRAME 268440000.0      /* each this far above the last */
 #define ZLIM   1879048192.0     /* no depth is above this (7 * 2^28) */
@@ -193,6 +198,10 @@ typedef struct {
     const ed_v3     *vsrc;
     int             *fo;                /* per polygon: idx and llen offsets */
     double          *fpl;               /* ... and its plane */
+    ed_i32          *fsl;               /* ... and how far its depth goes
+                                   in a pixel and a half, if its front
+                                   is drawn; else -1 */
+    ed_i32           eslack;            /* the edge being drawn: more slack */
     int              capfo, nfo;        /* nfo: this frame's polygons */
     struct sedge    *se;                /* the edges of one polygon */
     struct sedge   **so, **sa;          /* by first row; on this row */
@@ -2136,7 +2145,7 @@ static void more_faces(soft *s, const ed_pbatch *pb)
 static void sw_faces(ed_backend *b, const ed_pbatch *pb)
 {
     soft *s = (soft *)b;
-    double abc[3], *pl;
+    double abc[3], *pl, sl;
     const unsigned long *mr;
     const ed_paint *pt;
     struct two f;
@@ -2164,8 +2173,10 @@ static void sw_faces(ed_backend *b, const ed_pbatch *pb)
         s->capfo = pb->np + pb->np / 2 + 64;
         ed_free(s->fo);
         ed_free(s->fpl);
+        ed_free(s->fsl);
         s->fo = (int *)ed_malloc((size_t)s->capfo * 3 * sizeof(int));
         s->fpl = (double *)ed_malloc((size_t)s->capfo * 4 * sizeof(double));
+        s->fsl = (ed_i32 *)ed_malloc((size_t)s->capfo * sizeof(ed_i32));
     }
     /* per polygon: where its loops start, its plane, and which side
        the eye sees (2: not drawn, no area; 3: not drawn, the far side
@@ -2175,6 +2186,7 @@ static void sw_faces(ed_backend *b, const ed_pbatch *pb)
     for (p = 0, fo = s->fo, pl = s->fpl; p < pb->np; p++, fo += 3, pl += 4) {
         fo[0] = k;
         fo[1] = off;
+        s->fsl[p] = -1;
         for (l = 0; l < pb->nloop[p]; l++, k++)
             off += pb->llen[k];
         if (pb->pl != NULL)
@@ -2195,6 +2207,10 @@ static void sw_faces(ed_backend *b, const ed_pbatch *pb)
              p++, fo += 3, pl += 4) {
             if (fo[2] != pass || !screen_depth(s, pl, abc))
                 continue;
+            if (pass == 0) {
+                sl = 1.5 * (fabs(abc[0]) + fabs(abc[1])) * s->wscale;
+                s->fsl[p] = (ed_i32)(sl < ZSLACK ? sl : ZSLACK);
+            }
             nl = poly_loops(s, pb, p, fo[0], fo[1]);
             shape = face_shape(s, nl, &f, kr);
             if (shape == 0)
@@ -2256,7 +2272,7 @@ static int behind(const soft *s, int x, int y, ed_i32 zi)
     const ed_i32 *zp = s->zb + (long)y * s->w + x;
     int i, j;
 
-    zi += ZEDGE;
+    zi += ZEDGE + s->eslack;
     if (zi >= *zp)
         return 0;                       /* the usual case: one read */
     if (x > 0 && y > 0 && x < s->w - 1 && y < s->h - 1) {
@@ -2347,7 +2363,7 @@ static void zrun(soft *s, int ix, int iy, int ix1, int iy1, int ka, int kb,
                 ze -= n2;
             }
         }
-        zt = zi + ZEDGE;
+        zt = zi + ZEDGE + s->eslack;
         if ((dash == ED_DASH_SOLID || dash_on(dash, k)) &&
             (!cut || (ix >= s->cx0 && ix < s->cx1 && iy >= s->cy0 &&
                       iy < s->cy1)) &&
@@ -2418,7 +2434,8 @@ static void zthin(soft *s, int ix, int iy, int ix1, int iy1, ed_i32 z0,
     const ed_i32 *zp = s->zb + (long)iy * s->w + ix;
     unsigned char *pp = s->cur + (long)iy * s->stride + (long)ix * bpp;
     unsigned char *tp = s->td + (iy >> TSHIFT) * s->tw + (ix >> TSHIFT);
-    ed_i32 zi = z0 + ZEDGE, zd = z1 - z0, c0 = 0, c1 = 0, c2 = 0;
+    ed_i32 zi = z0 + ZEDGE + s->eslack, zd = z1 - z0;
+    ed_i32 c0 = 0, c1 = 0, c2 = 0;
     int a = flat ? ix : iy, b = flat ? iy : ix;
     int sa = flat ? sx : sy, sb = flat ? sy : sx;
     ed_u32 v;
@@ -2642,13 +2659,20 @@ static int sw_lines(ed_backend *b, const ed_lbatch *lb)
         thin = lb->width <= 1 && lb->dash == ED_DASH_SOLID && !s->xray &&
                !s->lback;
         for (i = 0; i < lb->ne; i++) {
-            /* between two faces on the far side of a solid: hidden */
+            /* between two faces on the far side of a solid: hidden;
+               between two whose fronts show: the slack of an inside
+               corner */
+            s->eslack = 0;
             if (lb->ef != NULL && s->nfo > 0 && !s->xray && !s->lback) {
                 ia = lb->ef[2 * i];
                 ib = lb->ef[2 * i + 1];
-                if (ia >= 0 && ib >= 0 && ia < s->nfo && ib < s->nfo &&
-                    s->fo[3 * ia + 2] == 3 && s->fo[3 * ib + 2] == 3)
-                    continue;
+                if (ia >= 0 && ib >= 0 && ia < s->nfo && ib < s->nfo) {
+                    if (s->fo[3 * ia + 2] == 3 && s->fo[3 * ib + 2] == 3)
+                        continue;
+                    if (s->fsl[ia] >= 0 && s->fsl[ib] >= 0)
+                        s->eslack = s->fsl[ia] < s->fsl[ib] ? s->fsl[ia]
+                                                            : s->fsl[ib];
+                }
             }
             ia = lb->e[2 * i];
             ib = lb->e[2 * i + 1];
@@ -2673,6 +2697,7 @@ static int sw_lines(ed_backend *b, const ed_lbatch *lb)
             depth_edge(s, pa, fa & VF_FRONT, pb, fb & VF_FRONT, pt, lb->dash,
                        lb->width);
         }
+        s->eslack = 0;
         return 1;
     }
     for (i = 0; i < lb->ne; i++) {
@@ -3539,6 +3564,7 @@ static void sw_close(ed_backend *b)
     ed_free(s->vi);
     ed_free(s->fo);
     ed_free(s->fpl);
+    ed_free(s->fsl);
     ed_free(s->se);
     ed_free(s->so);
     ed_free(s->sa);

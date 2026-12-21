@@ -1,0 +1,34 @@
+# An edge in an inside corner (the back of a pocket) is drawn whole.  It
+# is behind both its faces at the pixel centers around it, by what their
+# depths change in a pixel, and it showed with gaps.
+size 866 544
+view iso
+tool rect
+click @0,0,0
+type 110,110
+tool push
+click @50,50,0
+type 110
+expect box 0,0,0 110,110,110
+view front
+extents
+tool rect
+click @28,0,82
+click @82,0,28
+tool push
+click @55,0,55
+move @55,30,55
+type 50
+expect counts 16 24 11
+tool select
+style shaded
+orbit 40 40
+# the pocket's back corner on the right, then its back edge on the floor
+expect stroke @81.9,50,30 @81.9,50,62 #000000
+expect stroke @58,50,28.1 @80,50,28.1 #000000
+orbit 20 0
+expect stroke @81.9,50,30 @81.9,50,62 #000000
+# from the other side: the corner on the left
+orbit -100 0
+expect stroke @28.1,50,30 @28.1,50,62 #000000
+expect stroke @30,50,28.1 @52,50,28.1 #000000
