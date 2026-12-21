@@ -62,9 +62,10 @@ static const char *const group_names[ED_KG_COUNT] = {
     "kg_mouse", "kg_ndof"
 };
 
-static const char *text(const char *name, const char *def)
+/* a note or a question: its words are EtchDown.keysText.<name> */
+static const char *text(const char *name)
 {
-    return ed_keys_text(app, name, def);
+    return ed_keys_text(app, name, "");
 }
 
 /* The note line keeps its height when empty (a space), so the dialog
@@ -230,7 +231,7 @@ static void show_row(int slot)
     XtSetArg(args[0], XmNmenuHistory, r->key_none);
     XtSetValues(r->key, args, 1);
     if (r->want.src == ED_BS_NONE) {
-        ed_snprintf(buf, sizeof buf, "%s", text("keyNone", "None"));
+        ed_snprintf(buf, sizeof buf, "%s", text("keyNone"));
     } else {
         ed_combo c = r->want;
 
@@ -269,7 +270,7 @@ static void answer_cb(Widget w, XtPointer client, XtPointer call)
 
 /* a modal question; yes is the button named ("move", "replace");
    1: yes */
-static int ask(const char *q, const char *yes, const char *def)
+static int ask(const char *q, const char *yes)
 {
     static Widget dlg;
     static int answer;
@@ -291,7 +292,7 @@ static int ask(const char *q, const char *yes, const char *def)
     XtSetArg(args[0], XmNmessageString, x);
     XtSetValues(dlg, args, 1);
     XmStringFree(x);
-    x = XmStringCreateLocalized((char *)text(yes, def));
+    x = XmStringCreateLocalized((char *)text(yes));
     XtSetArg(args[0], XmNokLabelString, x);
     XtSetValues(dlg, args, 1);
     XmStringFree(x);
@@ -327,16 +328,8 @@ static void commit(int slot)
         static const char *const names[] = { "", "refTyping", "refFixed",
                                              "refTool", "refMouse",
                                              "refMods" };
-        static const char *const defs[] = {
-            "",
-            "Not set: %s types into the Measurements box.  Add Ctrl or Alt.",
-            "Not set: %s is EtchDown's own (Enter, Backspace, Esc, arrows).",
-            "Not set: the left button is the tools'.  Add Alt or Super.",
-            "Not set: %s is no mouse button (the wheel does not drag).",
-            "Not set: two modifiers at most."
-        };
         ed_combo_label(&c, what, sizeof what);
-        ed_snprintf(q, sizeof q, text(names[why], defs[why]), what);
+        ed_snprintf(q, sizeof q, text(names[why]), what);
         note(q);
         unwant(slot);
         return;
@@ -348,12 +341,9 @@ static void commit(int slot)
         ed_combo_label(&c, what, sizeof what);
         ed_keys_action_label(app, oth, other, sizeof other);
         ed_keys_action_label(app, cur, me, sizeof me);
-        ed_snprintf(q, sizeof q, text("askMove",
-                    "%s is the shortcut of\n%s.\n\nMove it to %s?"),
-                    what, other, me);
-        if (!ask(q, "move", "Move")) {
-            ed_snprintf(q, sizeof q, text("notMoved",
-                        "Not set: %s stays with %s."), what, other);
+        ed_snprintf(q, sizeof q, text("askMove"), what, other, me);
+        if (!ask(q, "move")) {
+            ed_snprintf(q, sizeof q, text("notMoved"), what, other);
             note(q);
             unwant(slot);
             return;
@@ -361,8 +351,7 @@ static void commit(int slot)
     }
     ed_km_put(&work, cur, slot, &c);
     if (oth >= 0 && oth != cur) {
-        ed_snprintf(q, sizeof q, text("moved", "%s moved here from %s."),
-                    what, other);
+        ed_snprintf(q, sizeof q, text("moved"), what, other);
         note(q);
         refresh_line(oth);
     }
@@ -523,12 +512,11 @@ static void capture(int slot)
 
     if (cur < 0)
         return;
-    note(text("capture", "Press the keys, click a mouse button or press "
-              "a 3D mouse button.  Esc cancels."));
+    note(text("capture"));
     XFlush(app->dpy);
     if (XGrabKeyboard(app->dpy, win, False, GrabModeAsync, GrabModeAsync,
                       CurrentTime) != GrabSuccess) {
-        note(text("noGrab", "Another program holds the keyboard."));
+        note(text("noGrab"));
         return;
     }
     XGrabPointer(app->dpy, win, False, ButtonPressMask | ButtonReleaseMask,
@@ -639,10 +627,8 @@ static void preset_cb(Widget w, XtPointer client, XtPointer call)
         }
         XmStringFree(x);
     }
-    ed_snprintf(q, sizeof q, text("askPreset", "Set every key and button "
-                "as the %s preset has them?\nWhat you changed is lost."),
-                name);
-    if (ask(q, "replace", "Set Them")) {
+    ed_snprintf(q, sizeof q, text("askPreset"), name);
+    if (ask(q, "replace")) {
         ed_km_preset(&work, p);
         fill_list();
         show_action();

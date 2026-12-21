@@ -23,28 +23,14 @@ const char *const ed_bind_ndof_names[] = {
 const int ed_bind_nndof = (int)(sizeof ed_bind_ndof_names /
                                 sizeof ed_bind_ndof_names[0]);
 
-/* what the buttons say */
-static const char *const ndof_labels[] = {
-    "", "Menu", "Fit", "Top", "Left", "Right", "Front", "Bottom", "Back",
-    "Roll CW", "Roll CCW", "ISO 1", "ISO 2",
-    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
-    "Esc", "Alt", "Shift", "Ctrl", "Rotate", "Pan/Zoom", "Dom",
-    "+", "-"
-};
-
 static const char *const mouse_actions[ED_MA_COUNT] = {
     "orbitDrag", "panDrag", "zoomDrag", "wheelZoomIn", "wheelZoomOut",
     "contextMenu"
 };
 
-static const char *const button_labels[10] = {
-    "", "Left Button", "Middle Button", "Right Button", "Wheel Up",
-    "Wheel Down", "Wheel Left", "Wheel Right", "Back Button",
-    "Forward Button"
-};
-
 unsigned long (*ed_bind_keysym_of)(const char *name);
 const char *(*ed_bind_keysym_name)(unsigned long ks);
+const char *(*ed_bind_word)(const char *name);
 
 /* ---- the keys listed ------------------------------------------------ */
 
@@ -58,30 +44,32 @@ const char *(*ed_bind_keysym_name)(unsigned long ks);
 #define KS_LEFT     0xff51UL
 #define KS_DOWN     0xff54UL
 
+/* label: a key's sign; NULL: a word, which the caller's ed_bind_word
+   knows by the key's name (else the name is shown) */
 typedef struct {
     int           group;
     unsigned long ks;
-    const char   *name, *label;     /* NULL: made (letters, digits...) */
+    const char   *name, *label;
 } named;
 
 static const named keys[] = {
-    { ED_KG_EDIT, 0x20UL, "space", "Space" },
-    { ED_KG_EDIT, 0xff09UL, "Tab", "Tab" },
-    { ED_KG_EDIT, KS_RETURN, "Return", "Enter" },
-    { ED_KG_EDIT, KS_BACK, "BackSpace", "Backspace" },
-    { ED_KG_EDIT, KS_ESCAPE, "Escape", "Esc" },
-    { ED_KG_EDIT, 0xffffUL, "Delete", "Delete" },
-    { ED_KG_EDIT, 0xff63UL, "Insert", "Insert" },
-    { ED_KG_EDIT, 0xff50UL, "Home", "Home" },
-    { ED_KG_EDIT, 0xff57UL, "End", "End" },
-    { ED_KG_EDIT, 0xff55UL, "Prior", "Page Up" },
-    { ED_KG_EDIT, 0xff56UL, "Next", "Page Down" },
-    { ED_KG_EDIT, 0xff51UL, "Left", "Left" },
-    { ED_KG_EDIT, 0xff53UL, "Right", "Right" },
-    { ED_KG_EDIT, 0xff52UL, "Up", "Up" },
-    { ED_KG_EDIT, 0xff54UL, "Down", "Down" },
-    { ED_KG_EDIT, 0xff61UL, "Print", "Print" },
-    { ED_KG_EDIT, 0xff13UL, "Pause", "Pause" },
+    { ED_KG_EDIT, 0x20UL, "space", NULL },
+    { ED_KG_EDIT, 0xff09UL, "Tab", NULL },
+    { ED_KG_EDIT, KS_RETURN, "Return", NULL },
+    { ED_KG_EDIT, KS_BACK, "BackSpace", NULL },
+    { ED_KG_EDIT, KS_ESCAPE, "Escape", NULL },
+    { ED_KG_EDIT, 0xffffUL, "Delete", NULL },
+    { ED_KG_EDIT, 0xff63UL, "Insert", NULL },
+    { ED_KG_EDIT, 0xff50UL, "Home", NULL },
+    { ED_KG_EDIT, 0xff57UL, "End", NULL },
+    { ED_KG_EDIT, 0xff55UL, "Prior", NULL },
+    { ED_KG_EDIT, 0xff56UL, "Next", NULL },
+    { ED_KG_EDIT, 0xff51UL, "Left", NULL },
+    { ED_KG_EDIT, 0xff53UL, "Right", NULL },
+    { ED_KG_EDIT, 0xff52UL, "Up", NULL },
+    { ED_KG_EDIT, 0xff54UL, "Down", NULL },
+    { ED_KG_EDIT, 0xff61UL, "Print", NULL },
+    { ED_KG_EDIT, 0xff13UL, "Pause", NULL },
     { ED_KG_PUNCT, 0x60UL, "grave", "`" },
     { ED_KG_PUNCT, 0x2dUL, "minus", "-" },
     { ED_KG_PUNCT, 0x3dUL, "equal", "=" },
@@ -93,12 +81,12 @@ static const named keys[] = {
     { ED_KG_PUNCT, 0x2cUL, "comma", "," },
     { ED_KG_PUNCT, 0x2eUL, "period", "." },
     { ED_KG_PUNCT, 0x2fUL, "slash", "/" },
-    { ED_KG_KEYPAD, 0xffaeUL, "KP_Decimal", "Keypad ." },
-    { ED_KG_KEYPAD, 0xffafUL, "KP_Divide", "Keypad /" },
-    { ED_KG_KEYPAD, 0xffaaUL, "KP_Multiply", "Keypad *" },
-    { ED_KG_KEYPAD, 0xffadUL, "KP_Subtract", "Keypad -" },
-    { ED_KG_KEYPAD, 0xffabUL, "KP_Add", "Keypad +" },
-    { ED_KG_KEYPAD, KS_KP_ENTER, "KP_Enter", "Keypad Enter" }
+    { ED_KG_KEYPAD, 0xffaeUL, "KP_Decimal", NULL },
+    { ED_KG_KEYPAD, 0xffafUL, "KP_Divide", NULL },
+    { ED_KG_KEYPAD, 0xffaaUL, "KP_Multiply", NULL },
+    { ED_KG_KEYPAD, 0xffadUL, "KP_Subtract", NULL },
+    { ED_KG_KEYPAD, 0xffabUL, "KP_Add", NULL },
+    { ED_KG_KEYPAD, KS_KP_ENTER, "KP_Enter", NULL }
 };
 #define NNAMED ((int)(sizeof keys / sizeof keys[0]))
 
@@ -399,9 +387,17 @@ void ed_combo_format(const ed_combo *c, char *buf, size_t n)
         ed_snprintf(buf, n, "%s%s", m, key_name(c->code, k, sizeof k));
 }
 
+/* a word of the caller's for name, else dflt */
+static const char *word(const char *name, const char *dflt)
+{
+    const char *w = ed_bind_word != NULL ? ed_bind_word(name) : NULL;
+
+    return w != NULL && w[0] != '\0' ? w : dflt;
+}
+
 void ed_combo_label(const ed_combo *c, char *buf, size_t n)
 {
-    char m[40], k[40];
+    char m[40], k[80], nm[40];
     const char *t = NULL;
     int i;
 
@@ -410,26 +406,25 @@ void ed_combo_label(const ed_combo *c, char *buf, size_t n)
         return;
     mods_text(c->mods, m, sizeof m);
     if (c->src == ED_BS_BUTTON) {
-        if (c->code >= 1 && c->code <= 9)
-            t = button_labels[c->code];
-        else {
-            ed_snprintf(k, sizeof k, "Button %lu", c->code);
-            t = k;
-        }
+        ed_snprintf(nm, sizeof nm, "Button%lu", c->code);
+        t = word(nm, nm);
     } else if (c->src == ED_BS_NDOF) {
-        ed_snprintf(k, sizeof k, "3D Mouse %s", (int)c->code < ed_bind_nndof
-                    ? ndof_labels[c->code] : "?");
+        t = (int)c->code < ed_bind_nndof ? ed_bind_ndof_names[c->code] : "?";
+        ed_snprintf(nm, sizeof nm, "Ndof_%s", t);
+        ed_snprintf(k, sizeof k, "%s %s", word("Ndof", "Ndof"), word(nm, t));
         t = k;
     } else if (c->code >= 'a' && c->code <= 'z') {
         ed_snprintf(k, sizeof k, "%c", (int)toupper((int)c->code));
         t = k;
     } else if (c->code >= KS_KP_0 && c->code < KS_KP_0 + 10) {
-        ed_snprintf(k, sizeof k, "Keypad %d", (int)(c->code - KS_KP_0));
+        ed_snprintf(k, sizeof k, "%s %d", word("KP", "KP"),
+                    (int)(c->code - KS_KP_0));
         t = k;
     } else {
         for (i = 0; i < NNAMED && t == NULL; i++)
             if (keys[i].ks == c->code)
-                t = keys[i].label;
+                t = keys[i].label != NULL ? keys[i].label
+                                          : word(keys[i].name, keys[i].name);
         if (t == NULL)
             t = key_name(c->code, k, sizeof k);
     }

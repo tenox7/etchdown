@@ -42,6 +42,22 @@ static const char *lab(const char *in)
     return buf;
 }
 
+/* the words a caller has for some keys (the program: X resources) */
+static const char *tword(const char *name)
+{
+    static const char *const w[] = {
+        "KP", "Keypad", "Next", "Page Down", "Button1", "Left Button",
+        "Button4", "Wheel Up", "Ndof", "3D Mouse", "Ndof_panzoom",
+        "Pan/Zoom", NULL
+    };
+    int i;
+
+    for (i = 0; w[i] != NULL; i += 2)
+        if (strcmp(w[i], name) == 0)
+            return w[i + 1];
+    return NULL;
+}
+
 static int refused(const char *in, const char *act)
 {
     ed_combo c;
@@ -68,6 +84,12 @@ static void t_combo(void)
     ED_CHECK_STR(fmt("Button0"), "?");
     ED_CHECK_STR(fmt("Ndof:nope"), "?");
     ED_CHECK_STR(fmt("NoSuchKey"), "?");
+    /* with no words from the caller: the names */
+    ED_CHECK_STR(lab("Next"), "Next");
+    ED_CHECK_STR(lab("Alt+Button1"), "Alt+Button1");
+    ED_CHECK_STR(lab("Ndof:panzoom"), "Ndof panzoom");
+    ED_CHECK_STR(lab("bracketleft"), "[");
+    ed_bind_word = tword;
     ED_CHECK_STR(lab("Ctrl+Shift+s"), "Ctrl+Shift+S");
     ED_CHECK_STR(lab("KP_7"), "Keypad 7");
     ED_CHECK_STR(lab("Next"), "Page Down");
@@ -75,6 +97,8 @@ static void t_combo(void)
     ED_CHECK_STR(lab("Button4"), "Wheel Up");
     ED_CHECK_STR(lab("Ndof:panzoom"), "3D Mouse Pan/Zoom");
     ED_CHECK_STR(lab("none"), "");
+    ED_CHECK_STR(lab("Button2"), "Button2");
+    ed_bind_word = NULL;
     ED_CHECK(ed_combo_parse("Ctrl+s", &c) && c.src == ED_BS_KEY &&
              c.mods == ED_KM_CTRL && c.code == 's');
     ED_CHECK(ed_bind_nkeys() > 100 && ed_bind_key_at(0)->c.code == 'a');

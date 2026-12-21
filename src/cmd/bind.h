@@ -61,6 +61,10 @@ const ed_bind_key *ed_bind_key_at(int i);
    XStringToKeysym and XKeysymToString); NULL: only the listed ones. */
 extern unsigned long (*ed_bind_keysym_of)(const char *name);
 extern const char *(*ed_bind_keysym_name)(unsigned long ks);
+/* The caller's word for a key or button, by its name ("Prior",
+   "Button1", "Ndof_fit"; "Ndof" and "KP": the words before a 3D mouse
+   button and a keypad digit); NULL: none.  NULL: the names are shown. */
+extern const char *(*ed_bind_word)(const char *name);
 
 /* The actions: ed_cmd_count() commands, then ED_MA_COUNT. */
 int         ed_bind_nactions(void);

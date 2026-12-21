@@ -99,6 +99,19 @@ unsigned int ed_keys_alt(void)
     return alt_mask;
 }
 
+/* a key's or a button's word: EtchDown.keyName.<name> */
+static ed_app *word_app;
+
+static const char *word(const char *name)
+{
+    char n[96];
+
+    if (word_app == NULL)
+        return NULL;
+    ed_snprintf(n, sizeof n, "keyName.%s", name);
+    return resource(word_app, n, "KeyName.Key");
+}
+
 void ed_keys_init(ed_app *a)
 {
     char name[96];
@@ -107,6 +120,8 @@ void ed_keys_init(ed_app *a)
 
     ed_bind_keysym_of = ks_of;
     ed_bind_keysym_name = ks_name;
+    word_app = a;
+    ed_bind_word = word;
     find_mods(a->dpy);
     if (a->verbose)
         fprintf(stderr, "etchdown: modifiers: Alt 0x%x, Super 0x%x\n",
