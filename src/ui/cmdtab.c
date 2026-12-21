@@ -41,7 +41,7 @@ const char *const ed_menu_layout[] = {
     "solidIntersect", "solidUnion", "solidSubtract", "solidTrim",
     "solidSplit", "<", "-", "tape", "protractor", "-",
     "orbit", "pan",
-    "zoom", "-", "dropToBed", "centerOnBed", NULL,
+    "zoom", "-", "dropToBed", "centerOnBed", "printCheck", NULL,
     "window", "entityInfo", "materials", "outliner", "components",
     "tags",
     "solidCheck", NULL,
@@ -123,6 +123,7 @@ static void c_file(void *ctx, int what)
     case 1: ed_file_save(a); break;
     case 2: ed_file_save_as(a); break;
     case 6: ed_file_import(a); break;
+    case 7: ed_file_print_check(a); break;
     default: ed_file_export(a, what - 3); break;
     }
 }
@@ -627,6 +628,7 @@ static const ed_cmd table[] = {
     { "exportObj", PUSH, 4, c_file, NULL, NULL },
     { "export3mf", PUSH, 5, c_file, NULL, NULL },
     { "importStl", PUSH, 6, c_file, NULL, NULL },
+    { "printCheck", PUSH, 7, c_file, NULL, NULL },
     { "quit", PUSH, 0, c_quit, NULL, NULL },
     { "cut", PUSH, 1, c_copy, e_sel, NULL },
     { "copy", PUSH, 0, c_copy, e_sel, NULL },

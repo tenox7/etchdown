@@ -268,6 +268,8 @@ static String fallback[] = {
     "*toolsMenu.dropToBed.mnemonic: D",
     "*toolsMenu.centerOnBed.labelString: Center on Bed",
     "*toolsMenu.centerOnBed.mnemonic: B",
+    "*toolsMenu.printCheck.labelString: Print Check",
+    "*toolsMenu.printCheck.mnemonic: h",
 
     "*menuBar.window.labelString: Window",
     "*menuBar.window.mnemonic: W",
@@ -811,6 +813,10 @@ static XtResource resources[] = {
        "The print check found problems:\n\n%s\n"
        "A slicer may print this wrong, or not at all."),
     ED_RS("printAnyway", fs[ED_FS_PC_ANYWAY], "Export Anyway"),
+    ED_RS("printNothing", fs[ED_FS_PC_NOTHING],
+       "Nothing to check: the model has no faces."),
+    ED_RS("printSummary", fs[ED_FS_PC_SUM],
+       "Checked as an STL export.  Triangles: %s.  Shapes: %s, closed: %s."),
     ED_RS("printOpen", fs[ED_FS_PC_KIND + ED_PC_OPEN],
        "Open edges (not watertight): %s"),
     ED_RS("printNonManifold", fs[ED_FS_PC_KIND + ED_PC_NONMAN],

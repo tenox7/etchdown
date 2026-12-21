@@ -114,24 +114,13 @@ static int yes_no(ed_app *a, const char *text)
     return answer == 1;
 }
 
-/* The print check's problems (UX_SPEC 11, Print check): 1 to export
-   anyway, 0 to cancel, which is the default. */
-static int print_anyway(ed_app *a, const ed_pcheck *r)
+/* The print check's problems as a message: a line a kind. */
+static void print_problems(ed_app *a, const ed_pcheck *r, char *msg,
+                           size_t size)
 {
-    static Widget dlg;
-    XmString xs;
-    Arg args[2];
-    char list[1200], one[200], num[32], msg[1600];
+    char list[1200], one[200], num[32];
     int k;
 
-    if (dlg == NULL) {
-        dlg = modal(a, "printCheck", XmCreateWarningDialog);
-        xs = XmStringCreateLocalized(RES(a, ED_FS_PC_ANYWAY));
-        XtSetArg(args[0], XmNokLabelString, xs);
-        XtSetArg(args[1], XmNdefaultButtonType, XmDIALOG_CANCEL_BUTTON);
-        XtSetValues(dlg, args, 2);
-        XmStringFree(xs);
-    }
     list[0] = '\0';
     for (k = 0; k < ED_PC_KINDS; k++) {
         if (r->n[k] == 0)
@@ -142,7 +131,27 @@ static int print_anyway(ed_app *a, const ed_pcheck *r)
         ed_strlcpy(list + strlen(list), one, sizeof list - strlen(list));
         ed_strlcpy(list + strlen(list), "\n", sizeof list - strlen(list));
     }
-    ed_snprintf(msg, sizeof msg, RES(a, ED_FS_PC_ASK), list);
+    ed_snprintf(msg, size, RES(a, ED_FS_PC_ASK), list);
+}
+
+/* The print check's problems (UX_SPEC 11, Print check): 1 to export
+   anyway, 0 to cancel, which is the default. */
+static int print_anyway(ed_app *a, const ed_pcheck *r)
+{
+    static Widget dlg;
+    XmString xs;
+    Arg args[2];
+    char msg[1600];
+
+    if (dlg == NULL) {
+        dlg = modal(a, "printCheck", XmCreateWarningDialog);
+        xs = XmStringCreateLocalized(RES(a, ED_FS_PC_ANYWAY));
+        XtSetArg(args[0], XmNokLabelString, xs);
+        XtSetArg(args[1], XmNdefaultButtonType, XmDIALOG_CANCEL_BUTTON);
+        XtSetValues(dlg, args, 2);
+        XmStringFree(xs);
+    }
+    print_problems(a, r, msg, sizeof msg);
     set_message(dlg, msg);
     answer = 0;
     XtManageChild(dlg);
@@ -611,6 +620,37 @@ static double mm_of(const char *u)
         if (u != NULL && strcmp(u, nm[i]) == 0)
             return mm[i];
     return 1000.0;
+}
+
+/* Tools > Print Check: the check an STL export makes, with no file. */
+void ed_file_print_check(ed_app *a)
+{
+    char msg[2000], sum[300], nt[32], ns[32], nc[32];
+    ed_xmesh x;
+    ed_pcheck pc;
+
+    if (a->model.un.open)
+        ed_vp_stop(a->vp);      /* a tool in the middle of its work */
+    ed_xm_build(&x, &a->model);
+    if (x.nt == 0) {
+        ed_xm_free(&x);
+        tell(a, 1, RES(a, ED_FS_PC_NOTHING));
+        return;
+    }
+    ed_pc_check(&x, 1, ED_G_TOL, &pc);
+    ed_snprintf(nt, sizeof nt, "%d", x.nt);
+    ed_snprintf(ns, sizeof ns, "%d", pc.shapes);
+    ed_snprintf(nc, sizeof nc, "%d", pc.closed);
+    ed_snprintf(sum, sizeof sum, RES(a, ED_FS_PC_SUM), nt, ns, nc);
+    ed_xm_free(&x);
+    if (pc.bad > 0)
+        print_problems(a, &pc, msg, sizeof msg);
+    else
+        ed_strlcpy(msg, RES(a, ED_FS_CLOSED), sizeof msg);
+    ed_strlcpy(msg + strlen(msg), pc.bad > 0 ? "\n\n" : "\n",
+               sizeof msg - strlen(msg));
+    ed_strlcpy(msg + strlen(msg), sum, sizeof msg - strlen(msg));
+    tell(a, pc.bad > 0 ? 1 : 2, msg);
 }
 
 void ed_file_export(ed_app *a, int fmt)
