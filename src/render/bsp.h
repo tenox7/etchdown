@@ -106,6 +106,14 @@ typedef struct {
     int       *stk;
     int        capstk;
 
+    /* ed_bsp_order(): what is out of view is not walked */
+    int        noprune;         /* set it: every branch is walked */
+    int        boxed;           /* the three below are made */
+    ed_v3     *blo, *bhi;       /* per node the box around its branch */
+    int       *bcnt;            /* ... and the pieces in it */
+    int        capbox;
+    int        pruned;          /* branches the last order left out */
+
     /* cutting */
     double    *ds;
     int        capds;
@@ -129,7 +137,9 @@ int ed_bsp_side(const ed_bsp *t, const ed_pbatch *pb, int a, int b);
 
 /* What to paint for camera c, far things first, into it, fr, first and
    back.  among: the eye is among the faces (ed_gv_range()): no face is
-   left out because it is the far side of a solid. */
+   left out because it is the far side of a solid.  A branch of the tree
+   whose box is out of the view is not walked (HP's DRIVE demo prunes
+   its objects so): its faces get first -1, the lines there are kept. */
 void ed_bsp_order(ed_bsp *t, const ed_camera *c, const ed_pbatch *pb,
                   int among, const ed_bline *ln, int nln);
 

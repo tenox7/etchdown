@@ -1,0 +1,70 @@
+# Quick frames (the plane tree, while the view moves) leave out the
+# branches of the tree that are out of the view.  The picture is the
+# same as with every branch walked, but for a pixel or two at the
+# view's border: a line that leaves the view is drawn in one piece, not
+# in the pieces the planes out there cut it into.
+size 800 600
+scene village
+style shaded
+style quick 1
+view iso
+extents
+# all in view: nothing to leave out
+style prune 1
+shot etdpr1.ppm
+expect pruned 0
+# close in
+zoom 0.25
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+expect pruned 1
+expect samepic etdpr0.ppm etdpr1.ppm 4
+pan 300 120
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+expect pruned 1
+expect samepic etdpr0.ppm etdpr1.ppm 4
+orbit 70 -15
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+expect samepic etdpr0.ppm etdpr1.ppm 4
+orbit -160 25
+pan -250 -80
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+expect samepic etdpr0.ppm etdpr1.ppm 4
+# parallel projection
+ortho 1
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+expect samepic etdpr0.ppm etdpr1.ppm 4
+ortho 0
+# another scene, with the eye among the faces
+scene castle
+view iso
+extents
+zoom 0.15
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+# (a long edge here: a pixel in ten of it is one to the side)
+expect samepic etdpr0.ppm etdpr1.ppm 40
+orbit 120 10
+style prune 0
+shot etdpr0.ppm
+style prune 1
+shot etdpr1.ppm
+expect samepic etdpr0.ppm etdpr1.ppm 4
+remove etdpr0.ppm
+remove etdpr1.ppm

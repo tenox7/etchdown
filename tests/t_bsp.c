@@ -281,6 +281,9 @@ static void views(const char *name, int n)
     w.c = &c;
     w.pb = &pb;
     w.t = ed_bsp_create();
+    /* every piece and line of the tree, also those out of the view
+       (tests/drive/prune.eds has the frames that leave them out) */
+    w.t->noprune = 1;
     /* (in slices: the same tree) */
     for (k = 0; (r = ed_bsp_build(w.t, &pb, 0.0)) == 0 && k < 100000; k++)
         ;

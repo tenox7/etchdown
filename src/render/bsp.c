@@ -21,6 +21,10 @@
 
 #define LATER   0x7FFFFFFF      /* no place in the order yet */
 #define NOTHING (-0x7FFFFFFF)   /* no node: only the lines */
+#define PRUNE   25              /* a branch of fewer pieces is not
+                                   tested: the test costs more */
+#define MARGIN  4.0             /* pixels around the view that count as
+                                   in it (a line is wider than a point) */
 
 #define GROW(p, n, cap, T) \
     do { \
@@ -58,6 +62,9 @@ void ed_bsp_free(ed_bsp *t)
     ed_free(t->back);
     ed_free(t->stk);
     ed_free(t->ds);
+    ed_free(t->blo);
+    ed_free(t->bhi);
+    ed_free(t->bcnt);
     ed_free(t);
 }
 
@@ -133,6 +140,7 @@ static void start(ed_bsp *t, const ed_pbatch *pb)
     t->key = pb->key;
     t->skey = 0;
     t->state = 0;
+    t->boxed = 0;
     t->nv0 = pb->nv;
     t->nv = t->nidx = t->nl = t->npc = t->nnd = t->njob = 0;
     t->np = pb->np;
@@ -637,6 +645,97 @@ static void part_lines(ed_bsp *t, const ed_bnode *d, int eye,
     }
 }
 
+/* The box around each node's branch (its own pieces and its kids')
+   and the pieces in it.  A kid is made after its node: its number is
+   higher. */
+static void boxes(ed_bsp *t)
+{
+    const ed_bpiece *p;
+    const ed_v3 *v;
+    ed_v3 lo, hi;
+    int i, k, m, n, q, c;
+
+    if (t->nnd > t->capbox) {
+        t->capbox = t->nnd + t->nnd / 2 + 64;
+        t->blo = (ed_v3 *)ed_realloc(t->blo, (size_t)t->capbox *
+                                     sizeof(ed_v3));
+        t->bhi = (ed_v3 *)ed_realloc(t->bhi, (size_t)t->capbox *
+                                     sizeof(ed_v3));
+        t->bcnt = (int *)ed_realloc(t->bcnt, (size_t)t->capbox *
+                                    sizeof(int));
+    }
+    for (i = t->nnd - 1; i >= 0; i--) {
+        lo.x = lo.y = lo.z = 1e30;
+        hi.x = hi.y = hi.z = -1e30;
+        c = 0;
+        for (q = t->nd[i].pc; q >= 0; q = t->pc[q].next, c++) {
+            p = &t->pc[q];
+            n = corners(t, p);
+            for (m = 0; m < n; m++) {
+                v = &t->v[t->idx[p->i0 + m]];
+                lo.x = ED_MIN(lo.x, v->x);
+                lo.y = ED_MIN(lo.y, v->y);
+                lo.z = ED_MIN(lo.z, v->z);
+                hi.x = ED_MAX(hi.x, v->x);
+                hi.y = ED_MAX(hi.y, v->y);
+                hi.z = ED_MAX(hi.z, v->z);
+            }
+        }
+        for (k = 0; k < 2; k++) {
+            q = t->nd[i].kid[k];
+            if (q <= i)                 /* (none, or not as said above) */
+                continue;
+            c += t->bcnt[q];
+            lo.x = ED_MIN(lo.x, t->blo[q].x);
+            lo.y = ED_MIN(lo.y, t->blo[q].y);
+            lo.z = ED_MIN(lo.z, t->blo[q].z);
+            hi.x = ED_MAX(hi.x, t->bhi[q].x);
+            hi.y = ED_MAX(hi.y, t->bhi[q].y);
+            hi.z = ED_MAX(hi.z, t->bhi[q].z);
+        }
+        t->blo[i] = lo;
+        t->bhi[i] = hi;
+        t->bcnt[i] = c;
+    }
+    t->boxed = 1;
+}
+
+/* Is node i's branch out of the view?  All 8 corners of its box are
+   beyond one side of the view, or before the near plane: 1.  -1: all
+   of them are in the view. */
+static int out_of_view(const ed_bsp *t, const ed_camera *c, int i)
+{
+    double v[3], hw = c->w * 0.5 + MARGIN, hh = c->h * 0.5 + MARGIN, k;
+    ed_v3 p;
+    int j, n[5];
+
+    if (t->bcnt[i] < PRUNE)
+        return 0;
+    n[0] = n[1] = n[2] = n[3] = n[4] = 0;
+    k = c->ortho ? c->scale : c->focal;
+    for (j = 0; j < 8; j++) {
+        p.x = (j & 1) ? t->bhi[i].x : t->blo[i].x;
+        p.y = (j & 2) ? t->bhi[i].y : t->blo[i].y;
+        p.z = (j & 4) ? t->bhi[i].z : t->blo[i].z;
+        ed_cam_to_view(c, p, v);
+        if (c->ortho) {
+            n[0] += k * v[0] < -hw;
+            n[1] += k * v[0] > hw;
+            n[2] += k * v[1] < -hh;
+            n[3] += k * v[1] > hh;
+        } else {
+            n[0] += k * v[0] + hw * v[2] < 0.0;
+            n[1] += -k * v[0] + hw * v[2] < 0.0;
+            n[2] += k * v[1] + hh * v[2] < 0.0;
+            n[3] += -k * v[1] + hh * v[2] < 0.0;
+            n[4] += v[2] < c->near_d;
+        }
+    }
+    if (n[0] == 8 || n[1] == 8 || n[2] == 8 || n[3] == 8 || n[4] == 8)
+        return 1;
+    return n[0] + n[1] + n[2] + n[3] + n[4] == 0 ? -1 : 0;
+}
+
 static void push(ed_bsp *t, int *n, int what, int list)
 {
     GROW(t->stk, *n + 2, t->capstk, int);
@@ -650,7 +749,7 @@ void ed_bsp_order(ed_bsp *t, const ed_camera *c, const ed_pbatch *pb,
     const double *pl;
     ed_bnode *d;
     double e;
-    int n = 0, i, f, what, list, eye, to[3], cls, back;
+    int n = 0, i, f, what, list, eye, to[3], cls, back, prune;
 
     t->nit = t->nfr = 0;
     i = t->capf;
@@ -667,10 +766,15 @@ void ed_bsp_order(ed_bsp *t, const ed_camera *c, const ed_pbatch *pb,
     }
     for (i = 0, list = -1; i < nln; i++)
         list = frag(t, i, 0.0, 1.0, list);
+    t->pruned = 0;
     if (t->nnd == 0) {
         frags(t, list);
         return;
     }
+    if (!t->boxed && !t->noprune)
+        boxes(t);
+    /* with all of the model in the view, no branch is tested */
+    prune = !t->noprune && out_of_view(t, c, 0) >= 0;
     /* on the stack: a node (>= 0) to walk, or ~node whose own pieces are
        next; and lines that belong there */
     push(t, &n, 0, list);
@@ -712,17 +816,32 @@ void ed_bsp_order(ed_bsp *t, const ed_camera *c, const ed_pbatch *pb,
         to[0] = to[1] = to[2] = -1;
         if (list >= 0)
             part_lines(t, d, eye, ln, list, to);
-        /* (the last one pushed is first) */
+        /* (the last one pushed is first).  A kid out of the view is as
+           no kid: only the lines of its side. */
         i = d->kid[eye ? 0 : 1];
+        if (i >= 0 && prune && out_of_view(t, c, i) > 0) {
+            t->pruned++;
+            i = -1;
+        }
         if (i >= 0)
             push(t, &n, i, to[2]);
         else if (to[2] >= 0)
             push(t, &n, NOTHING, to[2]);
         push(t, &n, ~what, to[1]);
         i = d->kid[eye ? 1 : 0];
+        if (i >= 0 && prune && out_of_view(t, c, i) > 0) {
+            t->pruned++;
+            i = -1;
+        }
         if (i >= 0)
             push(t, &n, i, to[0]);
         else
             frags(t, to[0]);
     }
+    /* a polygon with all its pieces left out is not painted: the one
+       beyond a side of it must not wait for it with that side's line */
+    if (t->pruned > 0)
+        for (f = 0; f < t->np; f++)
+            if (t->first[f] == LATER)
+                t->first[f] = -1;
 }

@@ -52,6 +52,13 @@ const unsigned char *ed_sw_pixels(ed_backend *b, int *w, int *h);
 /* Write the composed image as a binary PPM.  0: could not write. */
 int ed_sw_write_ppm(ed_backend *b, const char *path);
 
+/* Quick frames leave out the branches of the plane tree that are out
+   of the view (bsp.h).  ed_sw_prune(b, 0): they do not (tests: the
+   picture must be the same); ed_sw_pruned(): the branches the last
+   quick frame left out. */
+void ed_sw_prune(ed_backend *b, int on);
+int  ed_sw_pruned(ed_backend *b);
+
 /* The colors of these pictures, for backends that draw them another
    way (r_pex.c).  A palette entry (ED_COL_*) as 0xRRGGBB; a face's flat
    color as faces() paints it, from its plane in view space (x right, y

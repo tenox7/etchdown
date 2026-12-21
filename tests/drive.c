@@ -49,6 +49,8 @@
  *   where POS          print the pixel of a point
  *   style wire|hidden|shaded|mono   the face style of shots (wire)
  *   style xray 0|1 | style back 0|1   X-ray, Back Edges
+ *   style quick 0|1    shots as quick frames (the plane tree, no depth)
+ *   style prune 0|1    ... that leave out what is out of view (1)
  *   bench N            draw N frames, turning: the time per frame
  *   bpp 1|2|4          bytes a pixel for bench (shot and expect pixel
  *                      need 4)
@@ -76,6 +78,7 @@
  *                      around: no line crosses there
  *   expect stroke POS POS #RRGGBB [TOL]   a line of that color from the
  *                      one to the other, with no gap
+ *   expect pruned 0|1  the last quick shot left branches out of view out
  *   expect closed N    open edges of the exported mesh (0: every solid
  *                      closed)
  *   intersect model|sel|ctx   Intersect Faces with ...
@@ -84,6 +87,7 @@
  *   expect print WORDS    the print check of the exported STL, as
  *                         "open 4 crossing 2" ("none"); print3mf: 3MF
  *   expect samefile A B   the two files hold the same bytes
+ *   expect samepic A B [N]   two shots: at most N pixels differ (0)
  *   expect badfile FILE   opening it is refused (the model stays)
  *
  * Exit status: 0 all expectations held, 1 one failed, 2 a bad script.
@@ -122,6 +126,7 @@ static const ed_tool *T;
 static int W = 800, H = 600, HIDDEN, ANSWER = 1, QUIET, FAILS, LINE;
 static int STYLE = ED_STYLE_WIRE;       /* shots: Wireframe by default */
 static int XRAY, BACKE;                 /* ... X-ray, Back Edges */
+static int QUICK;                       /* ... as quick frames */
 static ed_v3 BED;                       /* "bed": the printer bed, mm */
 
 static const char *const hint_nm[ED_HINT_COUNT] = {
@@ -345,6 +350,10 @@ static void bench(int n)
         BE->style = STYLE;
         BE->xray = XRAY;
         BE->backedges = BACKE;
+        if (QUICK && BE->quick != NULL)
+            do
+                i = BE->quick(BE, &CAM, &MS.allf);
+            while (i < 0);
         t1 = ed_time_ms();
         BE->begin(BE, &CAM, &bg);
         tb += ed_time_ms() - t1;
@@ -388,6 +397,14 @@ static void shot(const char *path)
     BE->style = STYLE;
     BE->xray = XRAY;
     BE->backedges = BACKE;
+    /* a quick frame: the backend makes its plane tree first */
+    if (QUICK && BE->quick != NULL) {
+        do
+            i = BE->quick(BE, &CAM, &MS.allf);
+        while (i < 0);
+        if (i == 0)
+            fail("no quick frame here%s%s", "", "");
+    }
     BE->begin(BE, &CAM, &bg);
     ed_scn_faces(&SCN, BE, &MS.allf);
     BE->polys(BE, &MS.faces);
@@ -592,6 +609,10 @@ static int run(char *line)
             XRAY = atoi(tok[2]);
         else if (strcmp(tok[1], "back") == 0 && n == 3)
             BACKE = atoi(tok[2]);
+        else if (strcmp(tok[1], "quick") == 0 && n == 3)
+            QUICK = atoi(tok[2]);
+        else if (strcmp(tok[1], "prune") == 0 && n == 3)
+            ed_sw_prune(BE, atoi(tok[2]));
         else
             return 0;
     } else if (IS("scene") && n == 2) {
@@ -1103,6 +1124,28 @@ static int run(char *line)
                 fail("%s and %s differ", tok[2], tok[3]);
             ed_free(d1);
             ed_free(d2);
+        } else if (strcmp(tok[1], "samepic") == 0 && (n == 4 || n == 5)) {
+            /* expect samepic A B [N]: two shots of one size; at most N
+               pixels differ (0) */
+            char *d1 = NULL, *d2 = NULL;
+            size_t l1 = 0, l2 = 0, j;
+            long nd = 0;
+
+            if (!ed_file_read(tok[2], &d1, &l1, NULL, 0) ||
+                !ed_file_read(tok[3], &d2, &l2, NULL, 0) || l1 != l2) {
+                fail("%s and %s are not two pictures of one size", tok[2],
+                     tok[3]);
+            } else {
+                for (j = l1; j >= 3; j -= 3)
+                    nd += memcmp(d1 + j - 3, d2 + j - 3, 3) != 0;
+                if (nd > (n == 5 ? atol(tok[4]) : 0L)) {
+                    ed_snprintf(msg, sizeof msg, "%ld pixels of %s", nd,
+                                tok[2]);
+                    fail("%s differ in %s", msg, tok[3]);
+                }
+            }
+            ed_free(d1);
+            ed_free(d2);
         } else if (strcmp(tok[1], "counts") == 0 && n == 5) {
             v[0] = ed_g_count(M.as, ED_GV);
             v[1] = ed_g_count(M.as, ED_GE);
@@ -1223,6 +1266,12 @@ static int run(char *line)
             d = best;
             if (d > tol)
                 fail("pixel is %s, not %s", msg, tok[3]);
+        } else if (strcmp(tok[1], "pruned") == 0 && n == 3) {
+            /* expect pruned 0|1: the last quick frame left branches out */
+            if ((ed_sw_pruned(BE) > 0) != (atoi(tok[2]) != 0)) {
+                ed_snprintf(msg, sizeof msg, "%d", ed_sw_pruned(BE));
+                fail("the quick frame left out %s branches%s", msg, "");
+            }
         } else if (strcmp(tok[1], "stroke") == 0 && (n == 5 || n == 6)) {
             /* expect stroke POS POS #RRGGBB [TOL]: a line of that color
                from the one to the other, with no gap */

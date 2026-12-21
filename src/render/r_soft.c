@@ -50,6 +50,7 @@
  * more slack (of the face that changes less), or it shows with gaps.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include "port/ed_port.h"
@@ -202,6 +203,7 @@ typedef struct {
                                    in a pixel and a half, if its front
                                    is drawn; else -1 */
     ed_i32           eslack;            /* the edge being drawn: more slack */
+    int              noprune;           /* quick frames walk all the tree */
     int              capfo, nfo;        /* nfo: this frame's polygons */
     struct sedge    *se;                /* the edges of one polygon */
     struct sedge   **so, **sa;          /* by first row; on this row */
@@ -3356,6 +3358,7 @@ static void paint_all(soft *s)
     }
     if (among)
         among = ed_gv_range(c, pb, &z0, &z1);
+    t->noprune = s->noprune;
     ed_bsp_order(t, c, pb, among, s->qb + nflat, s->nqb - nflat);
 
     vgrow(s, t->nv);
@@ -3395,8 +3398,11 @@ static int tree_for(soft *s, const ed_pbatch *pb)
 {
     int r, had;
 
-    if (s->bsp == NULL)
+    if (s->bsp == NULL) {
         s->bsp = ed_bsp_create();
+        if (getenv("ETCHDOWN_NOPRUNE") != NULL)
+            s->noprune = 1;
+    }
     had = s->bsp->state == 1 && s->bsp->key == pb->key;
     r = ed_bsp_build(s->bsp, pb, TREEMS);
     if (r <= 0 || s->bsp->skey == pb->key)
@@ -3632,6 +3638,18 @@ const unsigned char *ed_sw_pixels(ed_backend *b, int *w, int *h)
             d[2] = (unsigned char)(v & 0xFF);
         }
     return s->rgb;
+}
+
+void ed_sw_prune(ed_backend *b, int on)
+{
+    ((soft *)b)->noprune = !on;
+}
+
+int ed_sw_pruned(ed_backend *b)
+{
+    soft *s = (soft *)b;
+
+    return s->bsp != NULL ? s->bsp->pruned : 0;
 }
 
 int ed_sw_write_ppm(ed_backend *b, const char *path)
