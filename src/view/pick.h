@@ -34,6 +34,11 @@ int  ed_pick(const ed_camera *c, ed_eset *s, double sx, double sy,
 int  ed_pick_inst(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
                   int nsets, double sx, double sy, double ap, ed_hit *h);
 
+/* The nearest point of a face under the pixel: a face of s or of a
+   group in it (sets may be NULL: s's own faces only).  0: none. */
+int  ed_pick_surface(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
+                     int nsets, double sx, double sy, ed_v3 *p);
+
 /* A guide line or point of s within the aperture (the nearest). */
 int  ed_pick_guide(const ed_camera *c, ed_eset *s, double sx, double sy,
                    double ap, ed_hit *h);

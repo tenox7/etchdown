@@ -318,6 +318,27 @@ static int hit_set(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
     return any;
 }
 
+/* The nearest point of a face under the pixel: a face of s or of a
+   group in it (sets and nsets: the model's; sets may be NULL: then only
+   s's own faces).  0: no face there. */
+int ed_pick_surface(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
+                    int nsets, double sx, double sy, ed_v3 *p)
+{
+    ed_hit h;
+    ed_v3 ep;
+    double d = FAR, ed = FAR;
+    int edge = 0;
+
+    if (sets == NULL) {
+        if (!ed_pick_face(c, s, sx, sy, &h))
+            return 0;
+        *p = h.p;
+        return 1;
+    }
+    hit_set(c, s, sets, nsets, sx, sy, -1.0, 0, &edge, &ed, &ep, &d, p);
+    return d < FAR;
+}
+
 /* The group under the cursor.  An edge under the cursor beats a face
    at about its depth, but not a face of another group in front of it
    (a hidden edge). */

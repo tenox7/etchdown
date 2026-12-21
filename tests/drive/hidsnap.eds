@@ -48,6 +48,20 @@ click @20,20,40
 move @30,100,0
 expect notip On Edge
 esc
+# the same box as a group: its own faces hide its far corner and edges
+tool select
+select all
+group
+tool line
+move @100,100,0
+expect notip Endpoint
+move @100,100,20
+expect notip Midpoint
+move @30,100,0
+expect notip On Edge
+move @0,0,40
+expect tip Endpoint
+esc
 # Push/Pull from the ground: the pointer leaves the square over its far
 # edge and its far corner; the height stays
 new

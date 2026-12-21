@@ -585,21 +585,21 @@ static int axis_cross(const ed_camera *cam, ed_v3 anchor, ed_v3 ea,
     return bk;
 }
 
-/* Does a face of s hide point p?  The ray from the eye to p meets a
-   face before p.  A face that p lies on does not hide it. */
+/* Does a face hide point p?  The ray from the eye to p meets a face of
+   s, or of a group in it, before p.  A face that p lies on does not
+   hide it. */
 static int covered(const ed_icache *ic, ed_eset *s, const ed_camera *cam,
                    ed_v3 p)
 {
-    ed_v3 o, r;
-    ed_hit h;
+    ed_v3 o, r, q;
     double x, y, t;
 
     if (!ic->faces || !ed_cam_project(cam, p, &x, &y) ||
-        !ed_pick_face(cam, s, x, y, &h))
+        !ed_pick_surface(cam, s, ic->sets, ic->nsets, x, y, &q))
         return 0;
     ed_cam_ray(cam, x, y, &o, &r);
     t = ed_v3_dot(ed_v3_sub(p, o), r);
-    return h.t < t - COVER * (1.0 + fabs(t));
+    return ed_v3_dot(ed_v3_sub(q, o), r) < t - COVER * (1.0 + fabs(t));
 }
 
 /* ---- the engine ---------------------------------------------------- */
