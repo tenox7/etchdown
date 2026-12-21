@@ -513,12 +513,12 @@ static XtResource resources[] = {
     ED_RS("hintZoomWindow", hint_zwin,
        "Drag a rectangle to zoom into.  Esc cancels."),
     ED_RS("hintSelect", hints[ED_HINT_SELECT],
-       "Select objects.  Ctrl adds, Shift toggles, Ctrl+Shift removes.  "
-       "Drag right: window; left: crossing."),
+       "Select.  Ctrl adds, Shift toggles, both remove.  Drag left: "
+       "crossing."),
     ED_RS("hintLineStart", hints[ED_HINT_LINE0], "Select start point."),
     ED_RS("hintLineEnd", hints[ED_HINT_LINE1],
-       "Select end point or type a length.  Arrows lock an axis; "
-       "hold Shift to keep a direction."),
+       "Select the end or type a length.  Arrows lock an axis, Shift a "
+       "direction."),
     ED_RS("hintEraser", hints[ED_HINT_ERASER],
        "Click or drag over edges to erase.  Shift hides, Ctrl softens."),
     ED_RS("hintOrbit", hints[ED_HINT_ORBIT],
@@ -556,8 +556,8 @@ static XtResource resources[] = {
     ED_RS("hintPushLimit", hints[ED_HINT_PUSHLIM],
        "Offset limited: the face stops where it meets other geometry."),
     ED_RS("hintFollowStart", hints[ED_HINT_FOLLOW0],
-       "Select the path first (edges, or a face for its outline), then "
-       "pick Follow Me."),
+       "First select the path (edges or a face's outline), then pick "
+       "Follow Me."),
     ED_RS("hintFollowFace", hints[ED_HINT_FOLLOW1],
        "Click the face to sweep along the path."),
     ED_RS("hintSolidFirst", hints[ED_HINT_SOLID0],
@@ -577,13 +577,13 @@ static XtResource resources[] = {
     ED_RS("hintNoCut", hints[ED_HINT_NOCUT],
        "Not done: no faces cross there."),
     ED_RS("hintPaint", hints[ED_HINT_PAINT],
-       "Click a face or group to paint it.  Ctrl: joined faces, Shift: all "
-       "with that material, Alt: take the material."),
+       "Click to paint.  Ctrl: joined faces, Shift: same material, Alt: "
+       "sample."),
     ED_RS("hintMoveStart", hints[ED_HINT_MOVE0],
        "Select the point to move from.  Hold Ctrl to copy."),
     ED_RS("hintMoveEnd", hints[ED_HINT_MOVE1],
-       "Select the point to move to, or type a distance.  Arrows lock an "
-       "axis; hold Shift to keep the direction."),
+       "Select the end or type a distance.  Arrows lock an axis, Shift a "
+       "direction."),
     ED_RS("hintRotateCenter", hints[ED_HINT_ROT0],
        "Select the center.  Arrows choose the axis.  Hold Ctrl to copy."),
     ED_RS("hintRotateStart", hints[ED_HINT_ROT1],
@@ -591,8 +591,8 @@ static XtResource resources[] = {
     ED_RS("hintRotateAngle", hints[ED_HINT_ROT2],
        "Turn and click, or type the angle."),
     ED_RS("hintTapeStart", hints[ED_HINT_TAPE0],
-       "Select a point to measure from, or an edge for a guide.  Ctrl "
-       "switches guides.  Type a length to resize the model."),
+       "Select a point or an edge (guide).  Ctrl: no guides.  Type a "
+       "length: resize."),
     ED_RS("hintTapeEnd", hints[ED_HINT_TAPE1],
        "Select the point to measure to.  Arrows lock an axis."),
     ED_RS("hintScaleGrip", hints[ED_HINT_SCALE0],
