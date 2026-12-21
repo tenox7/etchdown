@@ -1,0 +1,174 @@
+.TH ETCHDOWN 1 "December 2026" "EtchDown" "User Commands"
+.SH NAME
+etchdown \- 3D modeler for X11 and Motif, with Push/Pull, for 3D printing
+.SH SYNOPSIS
+.B etchdown
+[\fIoptions\fP] [\fIX toolkit options\fP] [\fImodel.etd\fP]
+.SH DESCRIPTION
+.B etchdown
+is a 3D modeler for Unix workstations.
+You draw a flat shape and pull it into a solid with Push/Pull.
+It is made for 3D printing: it shows the printer's bed, checks that a
+model is solid, and exports files for a slicer.
+.PP
+It draws with the CPU on any X11 display, also in 8-bit color.
+Where the system has it, it can draw the faces with OpenGL, IRIS GL,
+IBM GL, PEX or HP-PHIGS.
+At the first start on a display it tests which is fastest there.
+.SH OPTIONS
+.TP
+.BI \-units " u"
+Display units: mm, cm, m, in or ft.
+.TP
+.B \-gl, \-nogl
+Draw the faces with OpenGL (or IRIS GL, IBM GL), or not.
+.TP
+.B \-pex, \-nopex
+Draw the faces with PEX, or not.
+.TP
+.B \-phigs, \-nophigs
+Draw the faces with HP-PHIGS, or not.
+.TP
+.B \-speedtest
+Test again which way of drawing is fastest on this display.
+.TP
+.B \-mono
+Draw in black and white only.
+.TP
+.BI \-visual " id"
+The viewport's visual: "default", or an id such as 0x23.
+.TP
+.B \-probe
+Print the display's visuals, extensions and input devices, then stop.
+.TP
+.BI \-scene " name"
+Start with a test scene: cube, stairs, stress, house, village, castle,
+chess, vase or gears.
+.TP
+.B \-spin
+Start with the scene turning.
+.TP
+.BI \-fps " secs"
+Turn the scene, print the frame rate after
+.I secs
+seconds, then stop.
+.TP
+.B \-validate
+Check the whole model after every change.
+.TP
+.B \-v
+Print the visual, the way of drawing and the scene.
+.TP
+.B \-version
+Print the version.
+.PP
+X toolkit options such as
+.BR \-display ,
+.B \-geometry
+and
+.B \-xrm
+work.
+.SH MOUSE AND KEYS
+The left button is the tool's.
+Drag with the middle button to orbit, with Shift to pan, with Ctrl to
+zoom.
+The wheel zooms.
+.PP
+Tools: Space select, L line, R rectangle, C circle, A arc, P Push/Pull,
+M move, Q rotate, S scale, F offset, E eraser, B paint bucket, T tape
+measure, O orbit, H pan, Z zoom.
+Shift+Z shows the whole model.
+Esc cancels the tool's step.
+.PP
+While a tool works, type a size and press Enter: 40,20 for a rectangle,
+25 for a distance.
+The Measurements box at the bottom right shows it.
+.PP
+Edit > Preferences > Keys and Buttons changes every key and button.
+It has presets with the keys of Blender and of Maya.
+.SH FILES
+.TP
+.I model.etd
+EtchDown's own file: text, with the model and the view.
+.TP
+File > Import
+STL (binary or ASCII), 3MF, OBJ.
+The file comes in as a group.
+.TP
+File > Export
+STL and 3MF for a slicer, OBJ for other programs.
+Before an STL or 3MF is written, the print check looks for holes,
+flipped faces and shapes that overlap.
+Tools > Print Check does the same with no file.
+.TP
+.I $HOME/.etchdown/settings
+What Edit > Preferences saves: X resources.
+.TP
+.I $HOME/.etchdown/speed
+The result of the speed test, for each display.
+.TP
+.I $HOME/.etchdown
+Autosave files.
+After a crash the next start offers the unsaved changes.
+.SH RESOURCES
+Every text and setting is an X resource of class
+.BR EtchDown .
+The defaults are in the program; an app-defaults file,
+.B xrdb
+or
+.B \-xrm
+can change them.
+Some of them:
+.TP
+.B units, precision
+Display units (mm cm m in ft) and decimals.
+.TP
+.B faceStyle
+wireframe, hiddenLine, shaded or monochrome.
+.TP
+.B useOpenGL, usePex, usePhigs
+auto, true or false.
+.TP
+.B printerBed
+The bed and the height, in mm: 220 x 220 x 250.
+.TP
+.B showBed, showScaleFigure
+Show the printer bed, and the banana for scale: true or false.
+.TP
+.B stlFormat
+binary or ascii.
+.TP
+.B objUnits, objUpAxis
+The OBJ export's and import's unit (mm cm m in ft) and up axis (y or
+z).
+.TP
+.B autosaveMinutes
+Minutes between autosaves; 0: none.
+.TP
+.B keyPreset
+etchdown, blender or maya.
+.TP
+.BI key. action
+Up to two keys or buttons for an action, such as
+.B "EtchDown.key.saveAs: Ctrl+Shift+s, F12"
+.TP
+.B ndofDevice
+The 3D mouse (Spaceball, SpaceMouse): auto, off, spacenavd, magellan,
+xinput or evdev.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+The X display.
+.TP
+.B XAPPLRESDIR
+A directory with an
+.B EtchDown
+app-defaults file.
+.TP
+.B SPNAV_SOCKET
+The socket of spacenavd, for a 3D mouse.
+.SH SEE ALSO
+.BR X (1),
+.BR xrdb (1)
+.PP
+https://github.com/tenox7/etchdown
