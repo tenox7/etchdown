@@ -219,6 +219,8 @@ int  ed_keys_run(ed_app *a, int act);
 int  ed_keys_ndof(ed_app *a, int nb);   /* 1: a binding took it */
 int  ed_keys_button(ed_app *a, unsigned int button, unsigned int state);
 const char *ed_keys_text(ed_app *a, const char *name, const char *def);
+/* resource `name` ("key.undo") of class EtchDown.<cls>, or NULL */
+const char *ed_keys_resource(ed_app *a, const char *name, const char *cls);
 void ed_keys_capture(int on);           /* Capture waits for a 3D mouse */
 int  ed_keys_captured(void);            /* ... button: it, or 0 */
 int  ed_keys_capture_take(ed_app *a, int nb);   /* m3d.c: 1 if taken */

@@ -666,20 +666,17 @@ static Widget optmenu(Widget parent, const char *name, Widget *pull)
 
 static void list_font(Widget list)
 {
-    const char *tries[2];
-    char name[96], *type = NULL;
-    XrmValue v;
+    const char *tries[2], *own;
     XFontStruct *fs = NULL;
     XmFontList fl;
     Arg args[1];
     int i;
 
-    ed_snprintf(name, sizeof name, "%s.keyListFont", XtName(app->top));
     tries[0] = LIST_FONT;
     tries[1] = "fixed";
-    if (XrmGetResource(XtDatabase(app->dpy), name, "EtchDown.KeyListFont",
-                       &type, &v) && v.addr != NULL && *(char *)v.addr)
-        tries[0] = (const char *)v.addr;
+    own = ed_keys_resource(app, "keyListFont", "KeyListFont");
+    if (own != NULL && own[0] != '\0')
+        tries[0] = own;
     for (i = 0; i < 2 && fs == NULL; i++)
         fs = XLoadQueryFont(app->dpy, tries[i]);
     if (fs == NULL)

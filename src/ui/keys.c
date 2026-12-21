@@ -38,18 +38,29 @@ static const char *ks_name(unsigned long ks)
     return XKeysymToString((KeySym)ks);
 }
 
-static const char *resource(ed_app *a, const char *name, const char *cls)
+/* The application's resource `name` ("key.undo"), of class
+   EtchDown.<cls>, or NULL.  The program's own name is one component,
+   whatever is in it: a file called etchdown-irix-6.5 has dots in its
+   name, and a name string made with it had too many components. */
+const char *ed_keys_resource(ed_app *a, const char *name, const char *cls)
 {
-    char n[160], c[160];
-    char *type = NULL;
+    XrmQuark nq[10], cq[10];
+    XrmRepresentation rep;
     XrmValue v;
 
-    ed_snprintf(n, sizeof n, "%s.%s", XtName(a->top), name);
-    ed_snprintf(c, sizeof c, "EtchDown.%s", cls);
-    if (XrmGetResource(XtDatabase(a->dpy), n, c, &type, &v) &&
+    nq[0] = XrmStringToQuark(XtName(a->top));
+    cq[0] = XrmStringToQuark("EtchDown");
+    XrmStringToQuarkList((char *)name, nq + 1);
+    XrmStringToQuarkList((char *)cls, cq + 1);
+    if (XrmQGetResource(XtDatabase(a->dpy), nq, cq, &rep, &v) &&
         v.addr != NULL)
         return (const char *)v.addr;
     return NULL;
+}
+
+static const char *resource(ed_app *a, const char *name, const char *cls)
+{
+    return ed_keys_resource(a, name, cls);
 }
 
 /* The modifier bits of Alt and Super, from the server's own map: a PC
