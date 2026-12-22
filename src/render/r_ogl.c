@@ -199,6 +199,7 @@ struct ed_ogl {
     int              state;
     int              nfaces;    /* faces() calls this frame */
     int              among;     /* the eye is inside a solid: no culling */
+    ed_gvframe       fr;        /* the depths, from what shows */
     int              soft;
     int              smooth;    /* the tessellated polygon has colors */
     tvert           *tv;        /* one polygon's corners */
@@ -443,6 +444,7 @@ static void free_og(ed_ogl *g)
     }
     ed_free(g->tv);
     ed_free(g->tri);
+    ed_gv_frame_free(&g->fr);
     ed_free(g);
 }
 
@@ -736,12 +738,16 @@ void ed_og_close(ed_ogl *g)
 /* ---- the view ------------------------------------------------------ */
 
 /* Start the 3D part, with a depth range that fits the first faces (pb,
-   or NULL for none). */
+   or NULL for none): from what shows of them only (ed_gv_frame()).
+   With the near end at the nearest point of the model, in or out of
+   the view, a view from close in on a big model had too few steps of
+   depth left for what it showed: hidden edges and faces came through
+   walls (seen with the Indy's OpenGL). */
 static void start(ed_ogl *g, const ed_pbatch *pb)
 {
     double nz, fz, p[16], v[16];
 
-    g->among = ed_gv_range(g->cam, pb, &nz, &fz);
+    g->among = ed_gv_frame(&g->fr, g->cam, pb, &nz, &fz);
     /* the view in the model-view matrix: lighting is done in the eye's
        space (set_light()) */
     ed_gv_split(g->cam, nz, fz, p, v);
