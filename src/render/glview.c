@@ -462,6 +462,7 @@ int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
         fz = ed_gv_far(nz);
         f->a = nz * fz / (fz - nz);
         f->ia = 1.0 / f->a;
+        f->unit = ED_GV_UNIT;
         /* points in front of the eye, nearer than all that shows */
         for (i = 0; i < f->n; i++)
             if (f->z[i] < 1.01 * nz) {
@@ -473,6 +474,7 @@ int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
             }
     } else {
         f->a = f->ia = 0.0;
+        f->unit = ED_GV_UNIT * (fz - nz);
     }
     f->nz = nz;
     f->fz = fz;
@@ -607,8 +609,7 @@ static ed_v3 moved(const ed_gvframe *f, double move, ed_v3 p, double z)
 /* level units of the depth range, as a move toward the eye */
 static double lift(const ed_gvframe *f, int level)
 {
-    return f->c->ortho ? level * ED_GV_UNIT * (f->fz - f->nz)
-                       : level * ED_GV_UNIT;
+    return level * f->unit;
 }
 
 ed_v3 ed_gv_pushed(const ed_gvframe *f, double push, ed_v3 p)

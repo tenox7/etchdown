@@ -92,6 +92,7 @@ typedef struct {
     double           nz, fz;
     double           a;         /* perspective: depth = a / z + b */
     double           ia;        /* 1 / a */
+    double           unit;      /* a level, as a move toward the eye */
     double           hx, hy;    /* the view's sides (see glview.c) */
     const ed_v3     *of;        /* the points z[] and out[] are of */
     int              n, cap;
