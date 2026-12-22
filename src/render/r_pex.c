@@ -4,11 +4,11 @@
  * The view: PEX's orientation matrix is the camera's view matrix, and
  * its mapping matrix makes the same projection as camera.c, into an NPC
  * box as wide as 1 and as high as h / w.  Depth in NPC grows toward the
- * eye.  View 1 draws the faces; view 4 is the same a little nearer to
- * the eye (BIAS), for edges and hatching, so that a face's own edges
- * show on it; views 2 and 3 lie between, for the bed and the axes.
- * Faces are culled and colored here (r_soft.c's colors);
- * PEX transforms, clips, fills and tests depth.
+ * eye.  All is drawn through view 1.  A face is drawn behind its place
+ * by what it slopes, and the lines a little nearer to the eye, the
+ * edges most (glview.h), so that a face's own edges show on it.  Faces
+ * are culled and colored here (r_soft.c's colors); PEX transforms,
+ * clips, fills and tests depth.
  */
 #include <string.h>
 #include <math.h>
@@ -106,7 +106,6 @@ void ed_px_close(ed_pex *p)
 #include "render/glview.h"
 
 #define CHUNK 1024              /* edges per PEX request (and poll) */
-#define BIAS  0.005             /* lines and hatching: this much nearer */
 
 enum { IDLE, BEGUN, DRAWING };
 
@@ -127,6 +126,7 @@ struct ed_pex {
     int              among;     /* the eye is among the faces: no culling */
     double           nz;        /* the near plane */
     ed_gvcut        *cut;
+    ed_gvframe       fr;        /* depths, and what can't show */
     PEXCoord        *pt;        /* points of one polygon or edge chunk */
     int              cappt;
     PEXVertexRGB    *vc;        /* ... with colors (smooth faces) */
@@ -253,6 +253,7 @@ static void free_px(ed_pex *p)
     ed_free(p->vc);
     ed_free(p->lv);
     ed_gv_cut_free(p->cut);
+    ed_gv_frame_free(&p->fr);
     ed_free(p);
 }
 
@@ -551,11 +552,6 @@ void ed_px_close(ed_pex *p)
 
 /* ---- the view ------------------------------------------------------ */
 
-static double dot3(const double *a, ed_v3 b)
-{
-    return a[0] * b.x + a[1] * b.y + a[2] * b.z;
-}
-
 /* the renderer's NPC box: the view's shape */
 static void set_size(ed_pex *p, int w, int h)
 {
@@ -572,52 +568,27 @@ static void set_size(ed_pex *p, int w, int h)
     PEXChangeRenderer(p->dpy, p->rdr, PEXRANPCSubVolume, &ra);
 }
 
-/* views 1 (faces) and 1 + ed_gv_level() (lines, nearer and nearer), for
-   depths nz .. fz (perspective: nz .. ed_gv_far()) */
-static void set_views(ed_pex *p, double nz, double fz)
+/* view 1, for depths nz .. fz (perspective: nz .. ed_gv_far()) */
+static void set_view(ed_pex *p, double nz, double fz)
 {
     const ed_camera *c = p->cam;
-    PEXViewEntry ve[1 + ED_GV_LEVELS];
-    double s, k, n, a = (double)c->h / c->w, bias;
-    int i, j, v;
+    PEXViewEntry ve;
+    double m[4][4];
+    int i, j;
 
-    for (v = 0; v <= ED_GV_LEVELS; v++) {
-        bias = BIAS * v / ED_GV_LEVELS;
-        memset(&ve[v], 0, sizeof ve[v]);
-        ve[v].clip_flags = PEXClippingAll;
-        ve[v].clip_limits.max.x = 1.0;
-        ve[v].clip_limits.max.y = (float)a;
-        ve[v].clip_limits.max.z = 1.0;
-        for (i = 0; i < 4; i++)
-            for (j = 0; j < 4; j++)
-                ve[v].orientation[i][j] = (float)c->view.m[i][j];
-        if (!c->ortho) {
-            /* x, y as camera.c; depth 1 at n, 0 at fz, as n / z between
-               them */
-            s = c->focal / c->w;
-            n = nz * (1.0 + bias);
-            fz = ed_gv_far(nz);
-            ve[v].mapping[0][0] = (float)s;
-            ve[v].mapping[0][2] = 0.5f;
-            ve[v].mapping[1][1] = (float)s;
-            ve[v].mapping[1][2] = (float)(0.5 * a);
-            ve[v].mapping[2][2] = (float)(-n / (fz - n));
-            ve[v].mapping[2][3] = (float)(n * fz / (fz - n));
-            ve[v].mapping[3][2] = 1.0f;
-        } else {
-            s = c->scale / c->w;
-            k = 1.0 / (fz - nz);
-            ve[v].mapping[0][0] = (float)s;
-            ve[v].mapping[0][3] = 0.5f;
-            ve[v].mapping[1][1] = (float)s;
-            ve[v].mapping[1][3] = (float)(0.5 * a);
-            ve[v].mapping[2][2] = (float)-k;
-            ve[v].mapping[2][3] = (float)(fz * k + bias);
-            ve[v].mapping[3][3] = 1.0f;
+    memset(&ve, 0, sizeof ve);
+    ve.clip_flags = PEXClippingAll;
+    ve.clip_limits.max.x = 1.0;
+    ve.clip_limits.max.y = (float)c->h / (float)c->w;
+    ve.clip_limits.max.z = 1.0;
+    ed_gv_npc(c, nz, fz, m);
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 4; j++) {
+            ve.orientation[i][j] = (float)c->view.m[i][j];
+            ve.mapping[i][j] = (float)m[i][j];
         }
-    }
-    PEXSetTableEntries(p->dpy, p->views, 1, 1 + ED_GV_LEVELS, PEXLUTView,
-                       (PEXPointer)ve);
+    PEXSetTableEntries(p->dpy, p->views, 1, 1, PEXLUTView,
+                       (PEXPointer)&ve);
 }
 
 /* Start drawing, with a depth range that fits the first faces (pb, or
@@ -627,10 +598,10 @@ static void start(ed_pex *p, const ed_pbatch *pb)
     const ed_camera *c = p->cam;
     double nz, fz;
 
-    p->among = ed_gv_range(c, pb, &nz, &fz);
+    p->among = ed_gv_frame(&p->fr, c, pb, &nz, &fz);
     p->nz = nz;
     set_size(p, c->w, c->h);
-    set_views(p, nz, fz);
+    set_view(p, nz, fz);
     PEXBeginRendering(p->dpy, p->mb[p->back], p->rdr);
     PEXSetViewIndex(p->dpy, p->rdr, PEXOCRender, 1);
     PEXSetInteriorStyle(p->dpy, p->rdr, PEXOCRender, PEXInteriorStyleSolid);
@@ -693,106 +664,24 @@ static void grow(ed_pex *p, int npt, int nlv, int color)
     }
 }
 
-static void pexpt(PEXCoord *o, ed_v3 v)
-{
-    o->x = (float)v.x;
-    o->y = (float)v.y;
-    o->z = (float)v.z;
-}
-
-/* Polygon p (its first loop k0, its first index off0): its plane in the
-   world (wp) and in view space (pl, as r_soft.c has it).  0: no area. */
-static int plane_of(const ed_camera *c, const ed_pbatch *pb, int p,
-                    int k0, int off0, double wp[4], double pl[4])
-{
-    const int *idx = pb->idx + off0;
-    int i, n = pb->llen[k0];
-    const ed_v3 *a, *b;
-    double len;
-
-    if (pb->pl != NULL) {
-        memcpy(wp, pb->pl + 4 * p, 4 * sizeof *wp);
-    } else {
-        wp[0] = wp[1] = wp[2] = 0.0;
-        for (i = 0; i < n; i++) {
-            a = &pb->v[idx[i]];
-            b = &pb->v[idx[(i + 1) % n]];
-            wp[0] += (a->y - b->y) * (a->z + b->z);
-            wp[1] += (a->z - b->z) * (a->x + b->x);
-            wp[2] += (a->x - b->x) * (a->y + b->y);
-        }
-        len = sqrt(wp[0] * wp[0] + wp[1] * wp[1] + wp[2] * wp[2]);
-        if (len <= 0.0)
-            return 0;
-        for (i = 0; i < 3; i++)
-            wp[i] /= len;
-        wp[3] = dot3(wp, pb->v[idx[0]]);
-    }
-    pl[0] = dot3(wp, c->right);
-    pl[1] = dot3(wp, c->up);
-    pl[2] = dot3(wp, c->fwd);
-    pl[3] = wp[3] - dot3(wp, c->eye);
-    return 1;
-}
-
-static double comp(const ed_v3 *v, int k)
-{
-    return k == 0 ? v->x : k == 1 ? v->y : v->z;
-}
-
-/* 1: the single loop idx[0..n-1] with normal wp is convex */
-static int convex(const ed_pbatch *pb, const int *idx, int n,
-                  const double *wp)
-{
-    const ed_v3 *a, *b, *d;
-    double cr;
-    int i, u = 0, v = 1, sign = 0;
-
-    if (n <= 3)
-        return 1;
-    /* in the plane of the two axes the normal is least along */
-    if (fabs(wp[0]) >= fabs(wp[1]) && fabs(wp[0]) >= fabs(wp[2])) {
-        u = 1;
-        v = 2;
-    } else if (fabs(wp[1]) >= fabs(wp[2])) {
-        u = 2;
-        v = 0;
-    }
-    for (i = 0; i < n; i++) {
-        a = &pb->v[idx[i]];
-        b = &pb->v[idx[(i + 1) % n]];
-        d = &pb->v[idx[(i + 2) % n]];
-        cr = (comp(b, u) - comp(a, u)) * (comp(d, v) - comp(b, v)) -
-             (comp(b, v) - comp(a, v)) * (comp(d, u) - comp(b, u));
-        if (cr > 0.0) {
-            if (sign < 0)
-                return 0;
-            sign = 1;
-        } else if (cr < 0.0) {
-            if (sign > 0)
-                return 0;
-            sign = -1;
-        }
-    }
-    return 1;
-}
-
-/* Send polygon p (loops from k0, indices from off0): with facet color
-   fc, or (fc NULL) a color at each corner from the normals vn, or
-   (both NULL) the current surface color. */
+/* Send polygon p (loops from k0, indices from off0, planes wp and pl):
+   with facet color fc, or (fc NULL) a color at each corner from the
+   normals vn, or (both NULL) the current surface color.  hatch: it is
+   hatching on a face. */
 static void send_poly(ed_pex *px, const ed_pbatch *pb, int p, int k0,
-                      int off0, const double *wp, PEXFacetData *fc,
-                      int smooth, const unsigned long *mr, int back,
-                      int cls)
+                      int off0, const double *wp, const double *pl,
+                      int hatch, PEXFacetData *fc, int smooth,
+                      const unsigned long *mr, int back, int cls)
 {
     const ed_camera *c = px->cam;
     const ed_pbatch *cut;
     PEXFacetData none;
-    double n[3];
+    double n[3], push;
     const double *vn;
     int nl = pb->nloop[p], l, i, cnt, at = 0, nidx = 0, shape;
 
-    if (px->among) {
+    if (px->among ||
+        ed_gv_nearer(&px->fr, pb->v, pb->idx + off0, pb->llen[k0])) {
         cut = ed_gv_cut(px->cut, c, px->nz, pb, p, k0, off0, smooth);
         if (cut == NULL)
             return;
@@ -805,19 +694,23 @@ static void send_poly(ed_pex *px, const ed_pbatch *pb, int p, int k0,
     for (l = 0; l < nl; l++)
         nidx += pb->llen[k0 + l];
     grow(px, nidx, nl, smooth);
+    push = ed_gv_push(&px->fr, pl, pb->v, pb->idx + off0, pb->llen[k0]);
+    if (hatch)
+        push = ed_gv_hatch(&px->fr, push);
     for (l = 0; l < nl; l++) {
         cnt = pb->llen[k0 + l];
         px->lv[l].count = (unsigned long)cnt;
-        if (smooth)
-            px->lv[l].vertices.rgb = px->vc + at;
-        else
+        if (!smooth) {
             px->lv[l].vertices.no_data = px->pt + at;
+            ed_gv_pushn(&px->fr, push, pb->v, pb->idx + off0 + at, cnt,
+                        &px->pt[at].x, sizeof px->pt[0]);
+            at += cnt;
+            continue;
+        }
+        px->lv[l].vertices.rgb = px->vc + at;
+        ed_gv_pushn(&px->fr, push, pb->v, pb->idx + off0 + at, cnt,
+                    &px->vc[at].point.x, sizeof px->vc[0]);
         for (i = 0; i < cnt; i++, at++) {
-            if (!smooth) {
-                pexpt(&px->pt[at], pb->v[pb->idx[off0 + at]]);
-                continue;
-            }
-            pexpt(&px->vc[at].point, pb->v[pb->idx[off0 + at]]);
             vn = pb->vn + 3 * (off0 + at);
             n[0] = vn[0] * c->right.x + vn[1] * c->right.y +
                    vn[2] * c->right.z;
@@ -827,7 +720,7 @@ static void send_poly(ed_pex *px, const ed_pbatch *pb, int p, int k0,
                  &px->vc[at].rgb);
         }
     }
-    shape = nl == 1 && convex(pb, pb->idx + off0, nidx, wp)
+    shape = nl == 1 && ed_gv_shape(&px->fr, pb, p, pb->idx + off0, nidx, wp)
             ? PEXShapeConvex : PEXShapeNonConvex;
     memset(&none, 0, sizeof none);
     PEXFillAreaSetWithData(px->dpy, px->rdr, PEXOCRender, shape, True,
@@ -873,12 +766,12 @@ static void more_faces(ed_pex *px, const ed_pbatch *pb)
         off0 = off;
         for (l = 0; l < pb->nloop[p]; l++, k++)
             off += pb->llen[k];
-        if (!plane_of(px->cam, pb, p, k0, off0, wp, pl))
+        if (!ed_gv_plane(px->cam, pb, p, k0, off0, wp, pl))
             continue;
         rgbf(px->style == ED_STYLE_HIDDEN || pb->rgb == NULL ? 0xFFFFFFUL
                                                              : pb->rgb[p],
              &fc.rgb);
-        send_poly(px, pb, p, k0, off0, wp, &fc, 0, NULL, 0, 0);
+        send_poly(px, pb, p, k0, off0, wp, pl, 0, &fc, 0, NULL, 0, 0);
     }
     if (px->transp)
         see_through(px, 0.0);
@@ -911,20 +804,24 @@ void ed_px_faces(ed_pex *px, const ed_pbatch *pb)
         off0 = off;
         for (l = 0; l < pb->nloop[p]; l++, k++)
             off += pb->llen[k];
-        if (!plane_of(c, pb, p, k0, off0, wp, pl))
+        if (!ed_gv_plane(c, pb, p, k0, off0, wp, pl))
             continue;
         back = c->ortho ? pl[2] > 0.0 : pl[3] > 0.0;
         cls = pb->cls != NULL ? pb->cls[p] : 0;
-        if (!px->among && (cls & (back ? ED_FC_CULLB : ED_FC_CULLF)))
+        if (!px->among && (cls & (back ? ED_FC_CULLB : ED_FC_CULLF))) {
+            ed_gv_hide(&px->fr, p);
             continue;       /* the far side of a solid */
+        }
+        if (ed_gv_outside(&px->fr, pb->v, pb->idx + off0, pb->llen[k0]))
+            continue;
         mr = pb->mrgb != NULL ? pb->mrgb + 2 * p : NULL;
         smooth = (cls & ED_FC_SMOOTH) && pb->vn != NULL &&
                  (px->style == ED_STYLE_SHADED ||
                   px->style == ED_STYLE_MONO);
         if (!smooth)
             rgbf(ed_sw_face_rgb(pl, back, cls, px->style, mr), &fc.rgb);
-        send_poly(px, pb, p, k0, off0, wp, smooth ? NULL : &fc, smooth,
-                  mr, back, cls);
+        send_poly(px, pb, p, k0, off0, wp, pl, 0, smooth ? NULL : &fc,
+                  smooth, mr, back, cls);
     }
 }
 
@@ -941,7 +838,6 @@ void ed_px_polys(ed_pex *px, const ed_pbatch *pb)
         start(px, NULL);
     if (px->state != DRAWING)
         return;
-    PEXSetViewIndex(px->dpy, px->rdr, PEXOCRender, 1 + ED_GV_LEVELS);
     PEXSetInteriorStyle(px->dpy, px->rdr, PEXOCRender,
                         PEXInteriorStyleHatch);
     PEXSetInteriorStyleIndex(px->dpy, px->rdr, PEXOCRender, px->hatch);
@@ -953,12 +849,11 @@ void ed_px_polys(ed_pex *px, const ed_pbatch *pb)
         off0 = off;
         for (l = 0; l < pb->nloop[p]; l++, k++)
             off += pb->llen[k];
-        if (plane_of(px->cam, pb, p, k0, off0, wp, pl))
-            send_poly(px, pb, p, k0, off0, wp, NULL, 0, NULL, 0, 0);
+        if (ed_gv_plane(px->cam, pb, p, k0, off0, wp, pl))
+            send_poly(px, pb, p, k0, off0, wp, pl, 1, NULL, 0, NULL, 0, 0);
     }
     PEXSetInteriorStyle(px->dpy, px->rdr, PEXOCRender,
                         PEXInteriorStyleSolid);
-    PEXSetViewIndex(px->dpy, px->rdr, PEXOCRender, 1);
 }
 
 /* ---- lines --------------------------------------------------------- */
@@ -967,7 +862,7 @@ int ed_px_lines(ed_pex *px, const ed_lbatch *lb, int (*poll)(void *),
                 void *arg)
 {
     PEXColor col;
-    int i, n, at, type;
+    int n, at, type, level = ed_gv_level(lb->color);
 
     if (lb->ne <= 0)
         return 1;
@@ -975,8 +870,6 @@ int ed_px_lines(ed_pex *px, const ed_lbatch *lb, int (*poll)(void *),
         start(px, NULL);
     if (px->state != DRAWING)
         return 1;
-    PEXSetViewIndex(px->dpy, px->rdr, PEXOCRender,
-                    1 + ed_gv_level(lb->color));
     rgbf(ed_sw_rgb(lb->color), &col.rgb);
     PEXSetLineColor(px->dpy, px->rdr, PEXOCRender, PEXColorTypeRGB, &col);
     type = lb->dash == ED_DASH_DOT ? PEXLineTypeDotted
@@ -985,21 +878,23 @@ int ed_px_lines(ed_pex *px, const ed_lbatch *lb, int (*poll)(void *),
     PEXSetLineType(px->dpy, px->rdr, PEXOCRender, type);
     PEXSetLineWidth(px->dpy, px->rdr, PEXOCRender,
                     lb->width > 1 ? (double)lb->width : 1.0);
-    for (at = 0; at < lb->ne; at += n) {
-        n = lb->ne - at < CHUNK ? lb->ne - at : CHUNK;
-        grow(px, 2 * n, n, 0);
-        for (i = 0; i < n; i++) {
-            pexpt(&px->pt[2 * i], lb->v[lb->e[2 * (at + i)]]);
-            pexpt(&px->pt[2 * i + 1], lb->v[lb->e[2 * (at + i) + 1]]);
-            px->lv[i].count = 2;
-            px->lv[i].vertices.no_data = px->pt + 2 * i;
+    grow(px, 2 * CHUNK, CHUNK, 0);
+    for (at = 0; at < lb->ne; ) {
+        /* the next CHUNK edges that can show */
+        for (n = 0; n < CHUNK && at < lb->ne; at++) {
+            if (!ed_gv_edge(&px->fr, lb, at, level, &px->pt[2 * n].x))
+                continue;
+            px->lv[n].count = 2;
+            px->lv[n].vertices.no_data = px->pt + 2 * n;
+            n++;
         }
-        PEXPolylineSetWithData(px->dpy, px->rdr, PEXOCRender, PEXGANone,
-                               PEXColorTypeRGB, (unsigned int)n, px->lv);
+        if (n > 0)
+            PEXPolylineSetWithData(px->dpy, px->rdr, PEXOCRender,
+                                   PEXGANone, PEXColorTypeRGB,
+                                   (unsigned int)n, px->lv);
         if (poll != NULL && poll(arg))
             return 0;
     }
-    PEXSetViewIndex(px->dpy, px->rdr, PEXOCRender, 1);
     return 1;
 }
 

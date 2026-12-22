@@ -114,17 +114,15 @@ void ed_gv_split(const ed_camera *c, double nz, double fz, double p[16],
         }
 }
 
-int ed_gv_range(const ed_camera *c, const ed_pbatch *pb, double *nz,
-                double *fz)
+/* nz and fz from the depths z0 .. z1 of what shows (have 0: nothing
+   does); pass: among, and the faces that go past the eye are still to
+   be looked at */
+static void near_far(const ed_camera *c, const ed_pbatch *pb, int have,
+                     int among, int pass, double z0, double z1,
+                     double *nz, double *fz)
 {
-    double z0 = 0.0, z1 = 0.0, r;
-    int have = 0, among = 0, x;
+    double r;
 
-    if (pb != NULL) {
-        have = zrange(c, pb->v, pb->nv, &z0, &z1, 0, &among);
-        have = zrange(c, pb->xv, pb->nxv, &z0, &z1, have, &x);
-        among = among && pb->np > 0;
-    }
     if (c->ortho) {
         if (!have) {
             z0 = c->dist * 0.5;
@@ -137,13 +135,27 @@ int ed_gv_range(const ed_camera *c, const ed_pbatch *pb, double *nz,
     } else {
         if (!have)
             z0 = among ? c->dist : 0.0;
-        if (among)
+        if (pass)
             z0 = passing(c, pb, z0);
         *nz = 0.5 * z0;
         if (*nz < c->near_d)
             *nz = c->near_d;
         *fz = 0.0;
     }
+}
+
+int ed_gv_range(const ed_camera *c, const ed_pbatch *pb, double *nz,
+                double *fz)
+{
+    double z0 = 0.0, z1 = 0.0;
+    int have = 0, among = 0, x;
+
+    if (pb != NULL) {
+        have = zrange(c, pb->v, pb->nv, &z0, &z1, 0, &among);
+        have = zrange(c, pb->xv, pb->nxv, &z0, &z1, have, &x);
+        among = among && pb->np > 0;
+    }
+    near_far(c, pb, have, among, among, z0, z1, nz, fz);
     return among;
 }
 
@@ -180,10 +192,12 @@ int ed_gv_plane(const ed_camera *c, const ed_pbatch *pb, int p, int k0,
             wp[i] /= len;
         wp[3] = dot3(wp, pb->v[idx[0]]);
     }
-    pl[0] = dot3(wp, c->right);
-    pl[1] = dot3(wp, c->up);
-    pl[2] = dot3(wp, c->fwd);
-    pl[3] = wp[3] - dot3(wp, c->eye);
+    /* (no call for each: this is every polygon of every frame) */
+    pl[0] = wp[0] * c->right.x + wp[1] * c->right.y + wp[2] * c->right.z;
+    pl[1] = wp[0] * c->up.x + wp[1] * c->up.y + wp[2] * c->up.z;
+    pl[2] = wp[0] * c->fwd.x + wp[1] * c->fwd.y + wp[2] * c->fwd.z;
+    pl[3] = wp[3] -
+            (wp[0] * c->eye.x + wp[1] * c->eye.y + wp[2] * c->eye.z);
     return 1;
 }
 
@@ -204,6 +218,606 @@ int ed_gv_level(int color)
         return 2;
     }
     return ED_GV_LEVELS;
+}
+
+void ed_gv_npc(const ed_camera *c, double nz, double fz, double m[4][4])
+{
+    double s = 1.0 / c->w, a = (double)c->h / c->w, k;
+
+    memset(m, 0, 16 * sizeof m[0][0]);
+    if (!c->ortho) {
+        /* x, y as camera.c; depth as nz / z between nz and fz */
+        fz = ed_gv_far(nz);
+        m[0][0] = s * c->focal;
+        m[0][2] = 0.5;
+        m[1][1] = s * c->focal;
+        m[1][2] = 0.5 * a;
+        m[2][2] = -nz / (fz - nz);
+        m[2][3] = nz * fz / (fz - nz);
+        m[3][2] = 1.0;
+    } else {
+        k = 1.0 / (fz - nz);
+        m[0][0] = s * c->scale;
+        m[0][3] = 0.5;
+        m[1][1] = s * c->scale;
+        m[1][3] = 0.5 * a;
+        m[2][2] = -k;
+        m[2][3] = fz * k;
+        m[3][3] = 1.0;
+    }
+}
+
+/* ---- a frame of PEX or PHIGS --------------------------------------- */
+
+#define MARGIN  8.0             /* pixels around the view: wide lines */
+#define O_LEFT  1
+#define O_RIGHT 2
+#define O_BELOW 4
+#define O_ABOVE 8
+#define O_NEAR  16
+#define ABS(x)  ((x) < 0.0 ? -(x) : (x))    /* (fabs() can be a call) */
+
+/* which points of the faces pb a polygon uses (the others are ends
+   of loose edges); kept while the batch is the same */
+static void corners(ed_gvframe *f, const ed_pbatch *pb)
+{
+    int p, i, k = 0, n = 0;
+
+    if (pb->key != 0 && pb->key == f->ukey && pb->v == f->uof &&
+        pb->nv == f->un)
+        return;
+    memset(f->used, 0, (size_t)pb->nv);
+    for (p = 0; p < pb->np; p++)
+        for (i = 0; i < pb->nloop[p]; i++)
+            n += pb->llen[k++];
+    for (i = 0; i < n; i++)
+        if (pb->idx[i] >= 0 && pb->idx[i] < pb->nv)
+            f->used[pb->idx[i]] = 1;
+    f->ukey = pb->key;
+    f->uof = pb->v;
+    f->un = pb->nv;
+}
+
+/* The points of pb: their depths and the sides of the view they are
+   outside of; and the depths z0 .. z1 of those that can show: a
+   polygon's corner in the view, a loose point anywhere in front.
+   (As ed_cam_to_view(), with no call for each point: this is all of
+   the model in each frame.) */
+static int points(ed_gvframe *f, const ed_pbatch *pb, double *z0,
+                  double *z1, int *behind)
+{
+    const ed_camera *c = f->c;
+    const ed_v3 *p = pb->v;
+    const unsigned char *used = f->used;
+    unsigned char *out = f->out;
+    double *zz = f->z;
+    double x0 = c->view.m[0][0], x1 = c->view.m[0][1], x2 = c->view.m[0][2];
+    double y0 = c->view.m[1][0], y1 = c->view.m[1][1], y2 = c->view.m[1][2];
+    double w0 = c->view.m[2][0], w1 = c->view.m[2][1], w2 = c->view.m[2][2];
+    double x3 = c->view.m[0][3], y3 = c->view.m[1][3], w3 = c->view.m[2][3];
+    double hx = f->hx, hy = f->hy, lx = hx, ly = hy, x, y, z;
+    double nd = c->near_d;
+    int i, o, any = 0, have = 0, ortho = c->ortho;
+
+    for (i = pb->nv; i > 0; i--, p++) {
+        x = x0 * p->x + x1 * p->y + x2 * p->z + x3;
+        y = y0 * p->x + y1 * p->y + y2 * p->z + y3;
+        z = w0 * p->x + w1 * p->y + w2 * p->z + w3;
+        /* the sides are planes through the eye in perspective: this
+           holds for points behind the eye too (they are outside of
+           one side at least) */
+        if (!ortho) {
+            lx = hx * z;
+            ly = hy * z;
+        }
+        o = 0;
+        if (x < -lx)
+            o = O_LEFT;
+        else if (x > lx)
+            o = O_RIGHT;
+        if (y < -ly)
+            o |= O_BELOW;
+        else if (y > ly)
+            o |= O_ABOVE;
+        *zz++ = z;
+        *out++ = (unsigned char)o;
+        any |= o;
+        if (!ortho && z < nd) {
+            *behind = 1;
+            used++;
+            continue;
+        }
+        if (*used++ && o != 0)
+            continue;
+        if (!have || z < *z0)
+            *z0 = z;
+        if (!have || z > *z1)
+            *z1 = z;
+        have = 1;
+    }
+    f->any = any;
+    return have;
+}
+
+/* The polygons of pb with corners outside the view, not all on one
+   side: what shows of one is not nearer or farther than its corners,
+   and not than its plane inside the view. */
+static int crossing(const ed_gvframe *f, const ed_pbatch *pb, double *z0,
+                    double *z1, int have)
+{
+    const ed_camera *c = f->c;
+    double wp[4], pl[4], lo, hi, a, b, d, z;
+    int p, i, n, k = 0, off = 0, k0, off0, all, some;
+
+    for (p = 0; p < pb->np; p++) {
+        k0 = k;
+        off0 = off;
+        for (i = 0; i < pb->nloop[p]; i++)
+            off += pb->llen[k++];
+        n = pb->llen[k0];               /* (the holes are inside it) */
+        all = 0xFF;
+        some = 0;
+        lo = hi = 0.0;
+        for (i = 0; i < n; i++) {
+            if (pb->idx[off0 + i] < 0 || pb->idx[off0 + i] >= pb->nv)
+                break;
+            all &= f->out[pb->idx[off0 + i]];
+            some |= f->out[pb->idx[off0 + i]];
+            z = f->z[pb->idx[off0 + i]];
+            if (i == 0 || z < lo)
+                lo = z;
+            if (i == 0 || z > hi)
+                hi = z;
+        }
+        if (i < n || n < 1 || all != 0 || some == 0)
+            continue;           /* out of the view, or all of it in */
+        if (!ed_gv_plane(c, pb, p, k0, off0, wp, pl))
+            continue;
+        /* pl[0] x + pl[1] y + pl[2] z = pl[3] in view space */
+        a = fabs(pl[0]) * f->hx + fabs(pl[1]) * f->hy;
+        if (c->ortho) {
+            if (fabs(pl[2]) > 1.0e-9 * a) {
+                d = pl[3] / pl[2];
+                b = a / fabs(pl[2]);
+                if (d - b > lo)
+                    lo = d - b;
+                if (d + b < hi)
+                    hi = d + b;
+            }
+            if (lo > hi)
+                continue;
+        } else {
+            /* x = u z, y = v z: z (pl[0] u + pl[1] v + pl[2]) = pl[3];
+               the most that sum is in the view, with pl[3]'s sign */
+            d = (pl[3] < 0.0 ? -pl[2] : pl[2]) + a;
+            if (d <= 0.0)
+                continue;       /* its plane is not in the view */
+            if (fabs(pl[3]) > lo * d)
+                lo = fabs(pl[3]) / d;
+            if (lo < c->near_d)
+                lo = c->near_d;
+            if (hi < lo)
+                hi = lo;
+        }
+        if (!have || lo < *z0)
+            *z0 = lo;
+        if (!have || hi > *z1)
+            *z1 = hi;
+        have = 1;
+    }
+    return have;
+}
+
+int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
+                double *nzp, double *fzp)
+{
+    double z0 = 0.0, z1 = 0.0, nz, fz;
+    int have = 0, among = 0, x, i;
+
+    f->c = c;
+    f->of = NULL;
+    f->n = 0;
+    f->nhid = 0;
+    f->key = 0;
+    f->any = f->cuts = 0;
+    f->hx = (0.5 * c->w + MARGIN) / (c->ortho ? c->scale : c->focal);
+    f->hy = (0.5 * c->h + MARGIN) / (c->ortho ? c->scale : c->focal);
+    if (pb != NULL && pb->nv > 0) {
+        if (pb->nv > f->cap) {
+            f->cap = pb->nv + pb->nv / 2 + 64;
+            ed_free(f->z);
+            ed_free(f->out);
+            ed_free(f->used);
+            f->z = (double *)ed_malloc((size_t)f->cap * sizeof *f->z);
+            f->out = (unsigned char *)ed_malloc((size_t)f->cap);
+            f->used = (unsigned char *)ed_malloc((size_t)f->cap);
+            f->ukey = 0;
+            f->uof = NULL;
+        }
+        if (pb->np > f->caphid) {
+            f->caphid = pb->np + pb->np / 2 + 64;
+            ed_free(f->hid);
+            ed_free(f->shape);
+            f->hid = (unsigned char *)ed_malloc((size_t)f->caphid);
+            f->shape = (unsigned char *)ed_malloc((size_t)f->caphid);
+            f->skey = 0;
+        }
+        corners(f, pb);
+        have = points(f, pb, &z0, &z1, &among);
+        have = crossing(f, pb, &z0, &z1, have);
+        among = among && pb->np > 0;
+        if (pb->np > 0)
+            memset(f->hid, 0, (size_t)pb->np);
+        f->of = pb->v;
+        f->n = pb->nv;
+        f->nhid = pb->np;
+        f->key = pb->key;
+    }
+    if (pb != NULL)
+        have = zrange(c, pb->xv, pb->nxv, &z0, &z1, have, &x);
+    near_far(c, pb, have, among, 0, z0, z1, &nz, &fz);
+    *nzp = nz;
+    *fzp = fz;
+    if (!c->ortho) {
+        fz = ed_gv_far(nz);
+        f->a = nz * fz / (fz - nz);
+        f->ia = 1.0 / f->a;
+        /* points in front of the eye, nearer than all that shows */
+        for (i = 0; i < f->n; i++)
+            if (f->z[i] < 1.01 * nz) {
+                f->cuts = 1;
+                if (f->z[i] < nz) {
+                    f->out[i] |= O_NEAR;
+                    f->any = 1;
+                }
+            }
+    } else {
+        f->a = f->ia = 0.0;
+    }
+    f->nz = nz;
+    f->fz = fz;
+    return among;
+}
+
+void ed_gv_frame_free(ed_gvframe *f)
+{
+    ed_free(f->z);
+    ed_free(f->out);
+    ed_free(f->used);
+    ed_free(f->hid);
+    ed_free(f->shape);
+    memset(f, 0, sizeof *f);
+}
+
+int ed_gv_nearer(const ed_gvframe *f, const ed_v3 *v, const int *idx,
+                 int n)
+{
+    double z, lim = 1.01 * f->nz;
+    int i;
+
+    if (f->c->ortho || (v == f->of && !f->cuts))
+        return 0;               /* (most frames: no point is) */
+    for (i = 0; i < n; i++) {
+        z = v == f->of && idx[i] >= 0 && idx[i] < f->n
+            ? f->z[idx[i]] : depth_of(f->c, v[idx[i]]);
+        if (z < lim)
+            return 1;
+    }
+    return 0;
+}
+
+void ed_gv_hide(ed_gvframe *f, int p)
+{
+    if (p >= 0 && p < f->nhid)
+        f->hid[p] = 1;
+}
+
+int ed_gv_outside(const ed_gvframe *f, const ed_v3 *v, const int *idx,
+                  int n)
+{
+    int i, o = 0xFF;
+
+    if (!f->any || v != f->of || n <= 0)
+        return 0;
+    for (i = 0; i < n && o != 0; i++) {
+        if (idx[i] < 0 || idx[i] >= f->n)
+            return 0;
+        o &= f->out[idx[i]];
+    }
+    return o != 0;
+}
+
+int ed_gv_edge_out(const ed_gvframe *f, const ed_lbatch *lb, int e)
+{
+    int a, b;
+
+    if (lb->ef != NULL && lb->key != 0 && lb->key == f->key) {
+        a = lb->ef[2 * e];
+        b = lb->ef[2 * e + 1];
+        if (a >= 0 && b >= 0 && a < f->nhid && b < f->nhid && f->hid[a] &&
+            f->hid[b])
+            return 1;
+    }
+    return ed_gv_outside(f, lb->v, lb->e + 2 * e, 2);
+}
+
+double ed_gv_push(const ed_gvframe *f, const double pl[4], const ed_v3 *v,
+                  const int *idx, int n)
+{
+    const ed_camera *c = f->c;
+    const double *zz = f->z;
+    double g = ABS(pl[0]) + ABS(pl[1]), zmax = 0.0, z, most, d;
+    int i, own = v == f->of, nn = f->n;
+
+    if (g <= 0.0 || n <= 0)
+        return 0.0;             /* it faces the eye: no slope */
+    for (i = 0; i < n; i++) {
+        z = own && idx[i] < nn ? zz[idx[i]] : depth_of(c, v[idx[i]]);
+        if (i == 0 || z > zmax)
+            zmax = z;
+    }
+    g *= ED_GV_SLOPE;
+    if (c->ortho) {
+        /* a pixel is 1 / scale wide; the depth goes g / |pl[2]| of
+           that; at most half of the way to the far end */
+        most = 0.5 * (f->fz - zmax);
+        if (most <= 0.0)
+            return 0.0;
+        d = ABS(pl[2]) * c->scale;
+        return d * most > g ? g / d : most;
+    }
+    /* 1 / z is pl[0] x + pl[1] y over focal pl[3], plus a constant, at
+       pixel x, y: the depth of a pixel is a times that.  At most half
+       of the depth at its far end, which doubles the distance there. */
+    if (zmax <= 0.0)
+        return 0.0;
+    most = 0.5 * f->a / zmax;
+    d = ABS(pl[3]) * c->focal;
+    g *= f->a;
+    return d * most > g ? g / d : most;
+}
+
+/* p, at depth z from the eye, with move more depth (less: < 0) */
+static ed_v3 moved(const ed_gvframe *f, double move, ed_v3 p, double z)
+{
+    const ed_camera *c = f->c;
+    double s, t;
+
+    if (move == 0.0)
+        return p;
+    if (c->ortho) {
+        p.x += move * c->fwd.x;
+        p.y += move * c->fwd.y;
+        p.z += move * c->fwd.z;
+        return p;
+    }
+    if (z <= 0.0)
+        return p;               /* behind the eye: it is clipped */
+    /* depth a / z less move is a / (s z) */
+    t = move * z / f->a;
+    if (t > 0.5)
+        t = 0.5;
+    s = 1.0 / (1.0 - t);
+    p.x = c->eye.x + s * (p.x - c->eye.x);
+    p.y = c->eye.y + s * (p.y - c->eye.y);
+    p.z = c->eye.z + s * (p.z - c->eye.z);
+    return p;
+}
+
+/* level units of the depth range, as a move toward the eye */
+static double lift(const ed_gvframe *f, int level)
+{
+    return f->c->ortho ? level * ED_GV_UNIT * (f->fz - f->nz)
+                       : level * ED_GV_UNIT;
+}
+
+ed_v3 ed_gv_pushed(const ed_gvframe *f, double push, ed_v3 p)
+{
+    return moved(f, push, p, f->c->ortho ? 0.0 : depth_of(f->c, p));
+}
+
+/* (moved() for each, without a call: these are all the corners of a
+   frame) */
+void ed_gv_pushn(const ed_gvframe *f, double push, const ed_v3 *v,
+                 const int *idx, int n, float *xyz, size_t stride)
+{
+    const ed_camera *c = f->c;
+    const ed_v3 *p;
+    double ex = c->eye.x, ey = c->eye.y, ez = c->eye.z;
+    double mx = 0.0, my = 0.0, mz = 0.0, k, t, s, z;
+    int i, own = v == f->of;
+
+    if (c->ortho || push == 0.0) {
+        if (c->ortho) {
+            mx = push * c->fwd.x;
+            my = push * c->fwd.y;
+            mz = push * c->fwd.z;
+        }
+        for (i = 0; i < n; i++) {
+            p = &v[idx[i]];
+            xyz[0] = (float)(p->x + mx);
+            xyz[1] = (float)(p->y + my);
+            xyz[2] = (float)(p->z + mz);
+            xyz = (float *)(void *)((char *)xyz + stride);
+        }
+        return;
+    }
+    k = push * f->ia;
+    for (i = 0; i < n; i++) {
+        p = &v[idx[i]];
+        z = own && idx[i] < f->n ? f->z[idx[i]] : depth_of(c, *p);
+        t = z > 0.0 ? k * z : 0.0;
+        if (t > 0.5)
+            t = 0.5;
+        s = 1.0 / (1.0 - t);
+        xyz[0] = (float)(ex + s * (p->x - ex));
+        xyz[1] = (float)(ey + s * (p->y - ey));
+        xyz[2] = (float)(ez + s * (p->z - ez));
+        xyz = (float *)(void *)((char *)xyz + stride);
+    }
+}
+
+double ed_gv_hatch(const ed_gvframe *f, double push)
+{
+    return 0.5 * push - lift(f, ED_GV_HATCH);
+}
+
+/* cut the end of a .. b that is deeper than z off there; va, vb: the
+   ends in view space */
+static void cut_far(ed_v3 *a, ed_v3 *b, double *va, double *vb, double z)
+{
+    ed_v3 *p = va[2] > vb[2] ? a : b, *q = va[2] > vb[2] ? b : a;
+    double *vp = va[2] > vb[2] ? va : vb, *vq = va[2] > vb[2] ? vb : va;
+    double t;
+
+    if (vp[2] <= z || vp[2] <= vq[2])
+        return;
+    t = (z - vq[2]) / (vp[2] - vq[2]);
+    *p = ed_v3_lerp(*q, *p, t);
+    vp[0] = vq[0] + t * (vp[0] - vq[0]);
+    vp[1] = vq[1] + t * (vp[1] - vq[1]);
+    vp[2] = z;
+}
+
+int ed_gv_line(const ed_gvframe *f, int level, ed_v3 *a, ed_v3 *b)
+{
+    const ed_camera *c = f->c;
+    double va[3], vb[3], t, dx, dy, len, da, db, push = 0.0, zmin;
+    double up = lift(f, level);
+
+    if (!c->ortho && level >= ED_GV_LEVELS) {
+        /* an edge: only nearer */
+        va[2] = depth_of(c, *a);
+        vb[2] = depth_of(c, *b);
+        if (va[2] < f->nz && vb[2] < f->nz)
+            return 0;
+        if (va[2] < f->nz) {
+            *a = ed_v3_lerp(*a, *b, (f->nz - va[2]) / (vb[2] - va[2]));
+            va[2] = f->nz;
+        } else if (vb[2] < f->nz) {
+            *b = ed_v3_lerp(*b, *a, (f->nz - vb[2]) / (va[2] - vb[2]));
+            vb[2] = f->nz;
+        }
+        *a = moved(f, -up, *a, va[2]);
+        *b = moved(f, -up, *b, vb[2]);
+        return 1;
+    }
+    ed_cam_to_view(c, *a, va);
+    ed_cam_to_view(c, *b, vb);
+    zmin = va[2] < vb[2] ? va[2] : vb[2];
+    if (c->ortho) {
+        if (level < ED_GV_LEVELS) {
+            dx = c->scale * (va[0] - vb[0]);
+            dy = c->scale * (va[1] - vb[1]);
+            len = sqrt(dx * dx + dy * dy);
+            push = ED_GV_LSLOPE * fabs(va[2] - vb[2]) /
+                   (len > 1.0 ? len : 1.0);
+            /* what is still before the far end then (an axis is long);
+               as it is where it is all a dot, or far */
+            if (push >= 0.25 * (f->fz - f->nz) ||
+                zmin > f->fz - 2.0 * push)
+                push = 0.0;
+            else
+                cut_far(a, b, va, vb, f->fz - 2.0 * push);
+        }
+        *a = moved(f, push - up, *a, 0.0);
+        *b = moved(f, push - up, *b, 0.0);
+        return 1;
+    }
+    if (va[2] < f->nz && vb[2] < f->nz)
+        return 0;
+    if (va[2] < f->nz) {
+        t = (f->nz - va[2]) / (vb[2] - va[2]);
+        *a = ed_v3_lerp(*a, *b, t);
+        va[0] += t * (vb[0] - va[0]);
+        va[1] += t * (vb[1] - va[1]);
+        va[2] = f->nz;
+    } else if (vb[2] < f->nz) {
+        t = (f->nz - vb[2]) / (va[2] - vb[2]);
+        *b = ed_v3_lerp(*b, *a, t);
+        vb[0] += t * (va[0] - vb[0]);
+        vb[1] += t * (va[1] - vb[1]);
+        vb[2] = f->nz;
+    }
+    zmin = va[2] < vb[2] ? va[2] : vb[2];
+    dx = c->focal * (va[0] / va[2] - vb[0] / vb[2]);
+    dy = c->focal * (va[1] / va[2] - vb[1] / vb[2]);
+    len = sqrt(dx * dx + dy * dy);
+    da = f->a / va[2];
+    db = f->a / vb[2];
+    push = ED_GV_LSLOPE * fabs(da - db) / (len > 1.0 ? len : 1.0);
+    /* Its depth is its slope times the pixels to where it vanishes: no
+       depth is left to take from the last pixels (an axis is long).
+       They are cut off, where the depth is twice the push; a line
+       that is all there stays where it is. */
+    if (push > 0.0 && f->a / zmin > 2.0 * push * 1.001)
+        cut_far(a, b, va, vb, f->a / (2.0 * push));
+    else
+        push = 0.0;
+    *a = moved(f, push - up, *a, va[2]);
+    *b = moved(f, push - up, *b, vb[2]);
+    return 1;
+}
+
+int ed_gv_edge(const ed_gvframe *f, const ed_lbatch *lb, int e, int level,
+               float xyz[6])
+{
+    const ed_camera *c = f->c;
+    const ed_v3 *pa, *pb;
+    ed_v3 a, b;
+    double za, zb, up, s;
+    int ia = lb->e[2 * e], ib = lb->e[2 * e + 1], fa, fb, own;
+
+    if (lb->ef != NULL && lb->key != 0 && lb->key == f->key) {
+        fa = lb->ef[2 * e];
+        fb = lb->ef[2 * e + 1];
+        if (fa >= 0 && fb >= 0 && fa < f->nhid && fb < f->nhid &&
+            f->hid[fa] && f->hid[fb])
+            return 0;
+    }
+    own = lb->v == f->of && ia >= 0 && ib >= 0 && ia < f->n && ib < f->n;
+    if (own && (f->out[ia] & f->out[ib]))
+        return 0;
+    pa = &lb->v[ia];
+    pb = &lb->v[ib];
+    if (level >= ED_GV_LEVELS) {
+        /* an edge (most lines of a frame are): only nearer, no call */
+        up = lift(f, level);
+        if (c->ortho) {
+            xyz[0] = (float)(pa->x - up * c->fwd.x);
+            xyz[1] = (float)(pa->y - up * c->fwd.y);
+            xyz[2] = (float)(pa->z - up * c->fwd.z);
+            xyz[3] = (float)(pb->x - up * c->fwd.x);
+            xyz[4] = (float)(pb->y - up * c->fwd.y);
+            xyz[5] = (float)(pb->z - up * c->fwd.z);
+            return 1;
+        }
+        za = own ? f->z[ia] : depth_of(c, *pa);
+        zb = own ? f->z[ib] : depth_of(c, *pb);
+        if (za >= f->nz && zb >= f->nz) {
+            up *= f->ia;
+            s = 1.0 / (1.0 + up * za);
+            xyz[0] = (float)(c->eye.x + s * (pa->x - c->eye.x));
+            xyz[1] = (float)(c->eye.y + s * (pa->y - c->eye.y));
+            xyz[2] = (float)(c->eye.z + s * (pa->z - c->eye.z));
+            s = 1.0 / (1.0 + up * zb);
+            xyz[3] = (float)(c->eye.x + s * (pb->x - c->eye.x));
+            xyz[4] = (float)(c->eye.y + s * (pb->y - c->eye.y));
+            xyz[5] = (float)(c->eye.z + s * (pb->z - c->eye.z));
+            return 1;
+        }
+    }
+    a = *pa;
+    b = *pb;
+    if (!ed_gv_line(f, level, &a, &b))
+        return 0;
+    xyz[0] = (float)a.x;
+    xyz[1] = (float)a.y;
+    xyz[2] = (float)a.z;
+    xyz[3] = (float)b.x;
+    xyz[4] = (float)b.y;
+    xyz[5] = (float)b.z;
+    return 1;
 }
 
 /* ---- faces that go past the eye ------------------------------------ */
@@ -369,6 +983,25 @@ int ed_gv_convex(const ed_v3 *vv, const int *idx, int n, const double *wp)
         }
     }
     return 1;
+}
+
+int ed_gv_shape(ed_gvframe *f, const ed_pbatch *pb, int p, const int *idx,
+                int n, const double *wp)
+{
+    if (n <= 3)
+        return 1;
+    if (pb->key == 0 || pb->v != f->of || p < 0 || p >= f->nhid)
+        return ed_gv_convex(pb->v, idx, n, wp);
+    if (f->skey != pb->key || f->sof != pb->v || f->sn != pb->np) {
+        memset(f->shape, 0, (size_t)f->nhid);
+        f->skey = pb->key;
+        f->sof = pb->v;
+        f->sn = pb->np;
+    }
+    if (f->shape[p] == 0)
+        f->shape[p] = (unsigned char)(ed_gv_convex(pb->v, idx, n, wp) ? 1
+                                                                      : 2);
+    return f->shape[p] == 1;
 }
 
 int ed_gv_culled(int cls, int back, int among)

@@ -44,13 +44,123 @@ double ed_gv_far(double nz);
 int ed_gv_plane(const ed_camera *c, const ed_pbatch *pb, int p, int k0,
                 int off0, double wp[4], double pl[4]);
 
-/* How much of the way to the edges' depth (nearer than their faces) a
-   batch of lines of this color lies: an edge on a line of the bed or
-   the grid, or on an axis, must win.  For the libraries that always
-   write the depth of lines: levels 1 .. ED_GV_LEVELS, the last one for
-   the edges, in equal steps. */
+/* The level of a batch of lines of this color: an edge on a line of
+   the bed or the grid, or on an axis, must win.  For the libraries
+   that always write the depth of lines: levels 1 .. ED_GV_LEVELS, the
+   last one for the edges; each level is drawn ED_GV_UNIT of the depth
+   range nearer to the eye than the one before.  Faces are level 0, and
+   hatching on faces ED_GV_HATCH. */
 #define ED_GV_LEVELS 3
+#define ED_GV_HATCH  2
 int ed_gv_level(int color);
+
+/* Two steps of a depth buffer of 16 bits (HP's PEX and PHIGS without a
+   3D board have that; a coarser one is not known). */
+#define ED_GV_UNIT (2.0 / 65536.0)
+
+/* PEX's and PHIGS's mapping matrix m (by rows; the orientation matrix
+   is the camera's view matrix): camera.c's projection into an NPC box
+   as wide as 1 and as high as h / w, depth 1 at nz and 0 at fz
+   (perspective: at ed_gv_far(nz)), growing toward the eye. */
+void ed_gv_npc(const ed_camera *c, double nz, double fz, double m[4][4]);
+
+/* ---- a frame of PEX or PHIGS ---------------------------------------
+   These libraries have no polygon offset, and a line in a face's plane
+   loses to the face at about every second pixel where the face slopes
+   away.  So each face is drawn behind its place, by as much depth as
+   it has over ED_GV_SLOPE pixels: its corners move along the rays from
+   the eye, and the picture of it stays the same.  The lines move the
+   same way: nearer by their level, and those below the edges' level
+   back by one pixel of their own depth, which is what a line needs to
+   win over another line in the same place (an edge on an axis or on a
+   line of the bed).  A line shows whole on a face from 1.5 pixels of
+   the face's depth on (HP's PEX, measured).  With 2 for the faces a
+   line of the bed that runs away from the eye on a floor loses some
+   pixels; with 2.5 edges that are hidden close behind a face show (a
+   window's reveal, seen from far).  All is drawn through one view.
+   (Up to 0.0.10 a view for each level drew the lines a fixed part of
+   their depth nearer: they showed through faces in parallel views and
+   lost on faces that slope.  Views that add the level to the depth
+   make HP's PEX drop all lines of a level in about 3 of 10 views.)
+   Faces and edges that can't show are not sent: all of it on one side
+   outside the view, or an edge between two faces that are not drawn. */
+#define ED_GV_SLOPE  2.0
+#define ED_GV_LSLOPE 1.0
+
+typedef struct {
+    const ed_camera *c;
+    double           nz, fz;
+    double           a;         /* perspective: depth = a / z + b */
+    double           ia;        /* 1 / a */
+    double           hx, hy;    /* the view's sides (see glview.c) */
+    const ed_v3     *of;        /* the points z[] and out[] are of */
+    int              n, cap;
+    double          *z;         /* their depths */
+    unsigned char   *out;       /* the sides they are outside of */
+    int              any;       /* some of them are outside */
+    int              cuts;      /* some are nearer than 1.01 nz */
+    unsigned char   *used;      /* a polygon has them as a corner */
+    unsigned long    ukey;      /* ... of this batch */
+    const ed_v3     *uof;
+    int              un;
+    unsigned char   *hid;       /* per polygon of the faces: not drawn */
+    int              nhid, caphid;
+    unsigned char   *shape;     /* ... 1 convex, 2 not, 0 not known */
+    unsigned long    skey;      /* ... of this batch */
+    const ed_v3     *sof;
+    int              sn;
+    unsigned long    key;       /* the faces' batch */
+} ed_gvframe;
+
+/* Start a frame of the faces pb (NULL: none).  The depths and sides
+   of pb's points are worked out, once for all the polygons and edges
+   that use them.  nz, fz and the return value: as ed_gv_range(), but
+   only from what can show in the view: a point of the model outside
+   the window does not bring the near end to the eye (the 16 bits of
+   depth are spent between nz and about 10 nz).  A polygon can have
+   corners nearer than nz then: see ed_gv_nearer().  A frame struct
+   starts as all zeros; ed_gv_frame_free() frees what it holds. */
+int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
+                double *nz, double *fz);
+void ed_gv_frame_free(ed_gvframe *f);
+/* 1: one of the n points idx[] of v[] is nearer than 1.01 nz: the
+   polygon is for ed_gv_cut(). */
+int ed_gv_nearer(const ed_gvframe *f, const ed_v3 *v, const int *idx,
+                 int n);
+/* Polygon p of the frame's faces is not drawn (the far side of a
+   solid). */
+void ed_gv_hide(ed_gvframe *f, int p);
+/* 1: the n points idx[] of v[] are all outside the view on one side
+   (0 also when v is not the frame's faces' points). */
+int ed_gv_outside(const ed_gvframe *f, const ed_v3 *v, const int *idx,
+                  int n);
+/* 1: edge e of lb can't show. */
+int ed_gv_edge_out(const ed_gvframe *f, const ed_lbatch *lb, int e);
+/* How far behind its place a face with the plane pl (ed_gv_plane())
+   and the n corners idx[] of v[] is drawn, for ed_gv_pushed(). */
+double ed_gv_push(const ed_gvframe *f, const double pl[4], const ed_v3 *v,
+                  const int *idx, int n);
+/* Point p of such a face, where it is drawn. */
+ed_v3 ed_gv_pushed(const ed_gvframe *f, double push, ed_v3 p);
+/* The same for the n points idx[] of v[], as x, y, z in floats, each
+   stride bytes after the one before (PEX's and PHIGS's points). */
+void ed_gv_pushn(const ed_gvframe *f, double push, const ed_v3 *v,
+                 const int *idx, int n, float *xyz, size_t stride);
+/* The same for hatching on a face that has push: half of the way
+   behind, and ED_GV_HATCH levels nearer (in front of the face, behind
+   its edges).  For ed_gv_pushed() too. */
+double ed_gv_hatch(const ed_gvframe *f, double push);
+/* A line of level (ed_gv_level()), a to b: where it is drawn.  Its
+   ends are cut off at the near plane (perspective) and, below the
+   edges' level, where no depth is left to draw it behind its place:
+   the last two pixels to where it vanishes, or the far end.  0: none
+   of it can show. */
+int ed_gv_line(const ed_gvframe *f, int level, ed_v3 *a, ed_v3 *b);
+/* Edge e of lb, a line of level, as two points of 3 floats: where it
+   is drawn (ed_gv_line()).  0: it can't show (ed_gv_edge_out(), or
+   none of it is left). */
+int ed_gv_edge(const ed_gvframe *f, const ed_lbatch *lb, int e, int level,
+               float xyz[6]);
 
 /* A face that goes past the eye, cut off in front of it: HP's PEX and
    PHIGS drop the triangles of a face that have a corner behind the eye.
@@ -68,6 +178,12 @@ const ed_pbatch *ed_gv_cut(ed_gvcut *g, const ed_camera *c, double nz,
 
 /* 1: the single loop idx[0..n-1] of v[], normal wp, is convex. */
 int ed_gv_convex(const ed_v3 *v, const int *idx, int n, const double *wp);
+/* The same for polygon p of pb in a frame of PEX or PHIGS: for the
+   frame's faces it is worked out once and kept while their key stays
+   (the test of each polygon in each frame was a third of our own time
+   for the faces). */
+int ed_gv_shape(ed_gvframe *f, const ed_pbatch *pb, int p, const int *idx,
+                int n, const double *wp);
 
 /* 1: a polygon of class cls with its back (back = 1) or front to the
    eye is not drawn: the far side of a closed solid.  among: from
