@@ -552,18 +552,27 @@ void ed_px_close(ed_pex *p)
 
 /* ---- the view ------------------------------------------------------ */
 
-/* the renderer's NPC box: the view's shape */
+/* The renderer's NPC box: the view's shape.  Its sides go to the
+   CENTERS of the window's first and last pixels (PEX's device
+   coordinates end at width - 1), so it is half a pixel smaller than
+   the picture all around: a pixel of the camera is a pixel of the
+   window then.  (With all of the picture in it the picture was w - 1
+   pixels wide, and the faces, cut at the centers of the pixels at the
+   sides, did not reach the last column.) */
 static void set_size(ed_pex *p, int w, int h)
 {
     PEXRendererAttributes ra;
+    float d = 0.5f / (float)w;
 
     if (w == p->w && h == p->h)
         return;
     p->w = w;
     p->h = h;
     memset(&ra, 0, sizeof ra);
-    ra.npc_subvolume.max.x = 1.0;
-    ra.npc_subvolume.max.y = (float)h / (float)w;
+    ra.npc_subvolume.min.x = d;
+    ra.npc_subvolume.min.y = d;
+    ra.npc_subvolume.max.x = 1.0f - d;
+    ra.npc_subvolume.max.y = (float)h / (float)w - d;
     ra.npc_subvolume.max.z = 1.0;
     PEXChangeRenderer(p->dpy, p->rdr, PEXRANPCSubVolume, &ra);
 }

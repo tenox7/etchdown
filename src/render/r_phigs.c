@@ -218,6 +218,7 @@ static int ws_open(ed_phigs *p, int w, int h)
     Plimit3 lim;
     Pws_st st;
     Pint conid = 0;
+    Pfloat d;
     long mask;
     int i, j;
 
@@ -253,7 +254,6 @@ static int ws_open(ed_phigs *p, int w, int h)
     lim.y_max = (Pfloat)h / (Pfloat)w;
     lim.z_min = 0.0f;
     lim.z_max = 1.0f;
-    pset_ws_win3(WS, &lim);
     memset(&vr, 0, sizeof vr);
     for (i = 0; i < 4; i++)
         for (j = 0; j < 4; j++)
@@ -262,6 +262,19 @@ static int ws_open(ed_phigs *p, int w, int h)
     vr.clip_limit = lim;
     vr.xy_clip = vr.back_clip = vr.front_clip = PIND_CLIP;
     pset_view_rep3(WS, V_SKY, &vr);
+    /* The sides of the workstation window go to the CENTERS of the
+       window's first and last pixels, so it is half a pixel smaller
+       than the picture all around: a pixel of the camera is a pixel of
+       the window then.  (With all of the picture in it the picture was
+       w - 1 pixels wide; and fill areas, cut at the centers of the
+       pixels at the sides, left the first and the last column and the
+       top row black.) */
+    d = 0.5f / (Pfloat)w;
+    lim.x_min += d;
+    lim.x_max -= d;
+    lim.y_min += d;
+    lim.y_max -= d;
+    pset_ws_win3(WS, &lim);
     return 1;
 }
 
