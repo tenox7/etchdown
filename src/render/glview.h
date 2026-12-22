@@ -25,10 +25,19 @@ void ed_gv_split(const ed_camera *c, double nz, double fz, double p[16],
 
 /* The depths for a frame whose first faces are pb (NULL: none), for
    ed_gv_matrix(): nothing that shows of them is nearer than nz (but for
-   what is nearer than the camera's near plane).  Returns 1 if the eye is
-   among the faces: then no face is culled. */
+   what is nearer than the camera's near plane).  Returns 1 if the far
+   side of a solid can show (ed_gv_inside()): then no face is culled. */
 int ed_gv_range(const ed_camera *c, const ed_pbatch *pb, double *nz,
                 double *fz);
+
+/* 1: the eye is inside a closed solid of pb (their faces have the
+   class ED_FC_CULLB or ED_FC_CULLF), or a hair from one of their
+   faces: the near plane may open that solid.  Then the sides of faces
+   that a solid hides can show.  0 with the eye outside all of them,
+   however near and whatever is behind it: a view from among the
+   houses of a village culls as one from far away.  (All the faces are
+   looked at: for frames with points behind the eye only.) */
+int ed_gv_inside(const ed_camera *c, const ed_pbatch *pb);
 
 /* A far end for the depths of a perspective frame whose near plane is
    nz, for the libraries that need one.  HP's PEX and PHIGS draw nothing
@@ -188,7 +197,7 @@ int ed_gv_shape(ed_gvframe *f, const ed_pbatch *pb, int p, const int *idx,
 
 /* 1: a polygon of class cls with its back (back = 1) or front to the
    eye is not drawn: the far side of a closed solid.  among: from
-   ed_gv_range(). */
+   ed_gv_range() or ed_gv_frame(). */
 int ed_gv_culled(int cls, int back, int among);
 
 /* 1: pl (ed_gv_plane) has its back to the eye. */

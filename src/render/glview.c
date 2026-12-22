@@ -115,10 +115,10 @@ void ed_gv_split(const ed_camera *c, double nz, double fz, double p[16],
 }
 
 /* nz and fz from the depths z0 .. z1 of what shows (have 0: nothing
-   does); pass: among, and the faces that go past the eye are still to
-   be looked at */
+   does); past: points of the faces are behind the eye; pass: and the
+   faces that go past the eye are still to be looked at */
 static void near_far(const ed_camera *c, const ed_pbatch *pb, int have,
-                     int among, int pass, double z0, double z1,
+                     int past, int pass, double z0, double z1,
                      double *nz, double *fz)
 {
     double r;
@@ -134,7 +134,7 @@ static void near_far(const ed_camera *c, const ed_pbatch *pb, int have,
         *fz = z1 + 10.0 * r;
     } else {
         if (!have)
-            z0 = among ? c->dist : 0.0;
+            z0 = past ? c->dist : 0.0;
         if (pass)
             z0 = passing(c, pb, z0);
         *nz = 0.5 * z0;
@@ -144,19 +144,132 @@ static void near_far(const ed_camera *c, const ed_pbatch *pb, int have,
     }
 }
 
+/* How many times the loop idx[0..n-1] of v[], seen from above (down
+   the z axis), goes counter-clockwise around x, y.  An edge gives the
+   same answer to both polygons that have it, so the faces of a closed
+   solid add up right also when x, y is on an edge or on a corner. */
+static int around(const ed_v3 *v, const int *idx, int n, double x,
+                  double y)
+{
+    const ed_v3 *a, *b = &v[idx[n - 1]], *lo, *hi;
+    int i, w = 0, up;
+
+    for (i = 0; i < n; i++) {
+        a = b;
+        b = &v[idx[i]];
+        if (a->y <= y) {
+            if (b->y <= y)
+                continue;
+            up = 1;
+            lo = a;
+            hi = b;
+        } else {
+            if (b->y > y)
+                continue;
+            up = 0;
+            lo = b;
+            hi = a;
+        }
+        /* left of the edge, as it goes up from its lower end */
+        if ((hi->x - lo->x) * (y - lo->y) -
+            (x - lo->x) * (hi->y - lo->y) > 0.0)
+            w += up ? 1 : -1;
+    }
+    return w;
+}
+
+/* 1: e is in the box around the n points idx[] of v[], or within r
+   of it */
+static int in_box(const ed_v3 *v, const int *idx, int n, const ed_v3 *e,
+                  double r)
+{
+    const ed_v3 *q = &v[idx[0]];
+    double x0 = q->x, x1 = q->x, y0 = q->y, y1 = q->y, z0 = q->z;
+    double z1 = q->z;
+    int i;
+
+    for (i = 1; i < n; i++) {
+        q = &v[idx[i]];
+        if (q->x < x0)
+            x0 = q->x;
+        else if (q->x > x1)
+            x1 = q->x;
+        if (q->y < y0)
+            y0 = q->y;
+        else if (q->y > y1)
+            y1 = q->y;
+        if (q->z < z0)
+            z0 = q->z;
+        else if (q->z > z1)
+            z1 = q->z;
+    }
+    return e->x >= x0 - r && e->x <= x1 + r && e->y >= y0 - r &&
+           e->y <= y1 + r && e->z >= z0 - r && e->z <= z1 + r;
+}
+
+int ed_gv_inside(const ed_camera *c, const ed_pbatch *pb)
+{
+    const double *wp;
+    double own[4], pl[4], s, r, x, y;
+    double ex = c->eye.x, ey = c->eye.y, ez = c->eye.z;
+    int p, l, i, k = 0, off = 0, k0, off0, cls, w, wb = 0, wf = 0;
+
+    if (c->ortho || pb == NULL || pb->cls == NULL)
+        return 0;
+    /* no point of the view at the near plane is farther from the eye
+       than r (twice that, to be safe) */
+    x = 0.5 * c->w / c->focal;
+    y = 0.5 * c->h / c->focal;
+    r = 2.0 * c->near_d * sqrt(1.0 + x * x + y * y);
+    for (p = 0; p < pb->np; p++) {
+        k0 = k;
+        off0 = off;
+        for (l = 0; l < pb->nloop[p]; l++)
+            off += pb->llen[k++];
+        cls = pb->cls[p];
+        if (!(cls & (ED_FC_CULLB | ED_FC_CULLF)) || pb->llen[k0] < 3)
+            continue;
+        if (pb->pl != NULL)
+            wp = pb->pl + 4 * p;
+        else if (ed_gv_plane(c, pb, p, k0, off0, own, pl))
+            wp = own;
+        else
+            continue;
+        s = wp[0] * ex + wp[1] * ey + wp[2] * ez - wp[3];
+        if (s < r && s > -r &&
+            in_box(pb->v, pb->idx + off0, pb->llen[k0], &c->eye, r))
+            return 1;           /* the near plane may open the solid */
+        /* The way straight up from the eye: each face of a solid that
+           it leaves through counts 1, each that it enters through -1
+           (the other way round for a solid that is inside out).  The
+           sum is how many solids the eye is in. */
+        if (wp[2] > 0.0 ? s >= 0.0 : wp[2] < 0.0 ? s <= 0.0 : 1)
+            continue;           /* the plane is not above the eye */
+        for (l = 0, w = 0, i = off0; l < pb->nloop[p]; l++) {
+            w += around(pb->v, pb->idx + i, pb->llen[k0 + l], ex, ey);
+            i += pb->llen[k0 + l];
+        }
+        if (cls & ED_FC_CULLB)
+            wb += w;
+        else
+            wf += w;
+    }
+    return wb != 0 || wf != 0;
+}
+
 int ed_gv_range(const ed_camera *c, const ed_pbatch *pb, double *nz,
                 double *fz)
 {
     double z0 = 0.0, z1 = 0.0;
-    int have = 0, among = 0, x;
+    int have = 0, past = 0, x;
 
     if (pb != NULL) {
-        have = zrange(c, pb->v, pb->nv, &z0, &z1, 0, &among);
+        have = zrange(c, pb->v, pb->nv, &z0, &z1, 0, &past);
         have = zrange(c, pb->xv, pb->nxv, &z0, &z1, have, &x);
-        among = among && pb->np > 0;
+        past = past && pb->np > 0;
     }
-    near_far(c, pb, have, among, among, z0, z1, nz, fz);
-    return among;
+    near_far(c, pb, have, past, past, z0, z1, nz, fz);
+    return past && ed_gv_inside(c, pb);
 }
 
 double ed_gv_far(double nz)
@@ -412,7 +525,7 @@ int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
                 double *nzp, double *fzp)
 {
     double z0 = 0.0, z1 = 0.0, nz, fz;
-    int have = 0, among = 0, x, i;
+    int have = 0, past = 0, x, i;
 
     f->c = c;
     f->of = NULL;
@@ -443,9 +556,9 @@ int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
             f->skey = 0;
         }
         corners(f, pb);
-        have = points(f, pb, &z0, &z1, &among);
+        have = points(f, pb, &z0, &z1, &past);
         have = crossing(f, pb, &z0, &z1, have);
-        among = among && pb->np > 0;
+        past = past && pb->np > 0;
         if (pb->np > 0)
             memset(f->hid, 0, (size_t)pb->np);
         f->of = pb->v;
@@ -455,7 +568,7 @@ int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
     }
     if (pb != NULL)
         have = zrange(c, pb->xv, pb->nxv, &z0, &z1, have, &x);
-    near_far(c, pb, have, among, 0, z0, z1, &nz, &fz);
+    near_far(c, pb, have, past, 0, z0, z1, &nz, &fz);
     *nzp = nz;
     *fzp = fz;
     if (!c->ortho) {
@@ -478,7 +591,7 @@ int ed_gv_frame(ed_gvframe *f, const ed_camera *c, const ed_pbatch *pb,
     }
     f->nz = nz;
     f->fz = fz;
-    return among;
+    return past && ed_gv_inside(c, pb);
 }
 
 void ed_gv_frame_free(ed_gvframe *f)

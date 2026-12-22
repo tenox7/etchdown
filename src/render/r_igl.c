@@ -69,7 +69,7 @@ struct ed_ogl {
     int              style;
     int              state;
     int              nfaces;    /* faces() calls this frame */
-    int              among;     /* the eye is among the faces: no culling */
+    int              among;     /* the eye is inside a solid: no culling */
     int              soft;
     int              w, h;      /* the GL viewport */
     long             zmin, zmax, zoff;

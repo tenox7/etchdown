@@ -135,7 +135,7 @@ struct ed_phigs {
     int              style;
     int              state;
     int              nfaces;    /* faces() calls this frame */
-    int              among;     /* the eye is among the faces: no culling */
+    int              among;     /* the eye is inside a solid: no culling */
     double           nz;        /* the near plane */
     ed_gvcut        *cut;
     ed_gvframe       fr;        /* depths, and what can't show */
@@ -639,8 +639,7 @@ static void send_poly(ed_phigs *ph, const ed_pbatch *pb, int p, int k0,
     double push;
     int nl = pb->nloop[p], l, i, cnt, at = 0, nidx = 0, cv;
 
-    if (ph->among ||
-        ed_gv_nearer(&ph->fr, pb->v, pb->idx + off0, pb->llen[k0])) {
+    if (ed_gv_nearer(&ph->fr, pb->v, pb->idx + off0, pb->llen[k0])) {
         cut = ed_gv_cut(ph->cut, ph->cam, ph->nz, pb, p, k0, off0, smooth);
         if (cut == NULL)
             return;

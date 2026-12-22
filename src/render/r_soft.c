@@ -194,8 +194,8 @@ typedef struct {
     ed_i32          *vi;                /* ... pixel x, y and depth */
     int              capvv, vn;
     int              vready;            /* part() filled the table */
-    int              among;             /* the eye is among them: the far
-                                           side of a solid may show */
+    int              among;             /* the eye is in a solid: its far
+                                           side may show */
     const ed_v3     *vsrc;
     int             *fo;                /* per polygon: idx and llen offsets */
     double          *fpl;               /* ... and its plane */
@@ -204,6 +204,7 @@ typedef struct {
                                    is drawn; else -1 */
     ed_i32           eslack;            /* the edge being drawn: more slack */
     int              noprune;           /* quick frames walk all the tree */
+    int              nocull;            /* no face is culled (tests) */
     int              capfo, nfo;        /* nfo: this frame's polygons */
     struct sedge    *se;                /* the edges of one polygon */
     struct sedge   **so, **sa;          /* by first row; on this row */
@@ -961,7 +962,7 @@ static int view_all(soft *s, const ed_pbatch *pb, int keep)
     s->vn = nv;
     if (nv == 0)
         zmin = zmax = c->ortho ? 0.0 : c->dist;
-    among = !c->ortho && zmin < c->near_d;
+    among = !c->ortho && zmin < c->near_d && ed_gv_inside(c, pb);
     if (keep && among != s->among)
         return 0;
     s->among = among;
@@ -2199,7 +2200,7 @@ static void sw_faces(ed_backend *b, const ed_pbatch *pb)
         }
         back = is_back(s, pl);
         cls = pb->cls != NULL ? pb->cls[p] : 0;
-        fo[2] = !s->among && !s->xray &&
+        fo[2] = !s->among && !s->xray && !s->nocull &&
                 (cls & (back ? ED_FC_CULLB : ED_FC_CULLF)) ? 3 : back;
     }
     /* the faces turned to the eye, then the others: most of those are
@@ -3347,7 +3348,7 @@ static void paint_all(soft *s)
             add_line(s, i, e, mesh != NULL && i > k);
         }
     }
-    /* is the eye among the faces?  Their box tells when it is not. */
+    /* is the eye in a solid?  The faces' box tells when it is not. */
     among = 0;
     for (i = 0; i < 8 && !c->ortho; i++) {
         a.x = i & 1 ? t->hi.x : t->lo.x;
@@ -3359,7 +3360,8 @@ static void paint_all(soft *s)
     if (among)
         among = ed_gv_range(c, pb, &z0, &z1);
     t->noprune = s->noprune;
-    ed_bsp_order(t, c, pb, among, s->qb + nflat, s->nqb - nflat);
+    ed_bsp_order(t, c, pb, among || s->nocull, s->qb + nflat,
+                 s->nqb - nflat);
 
     vgrow(s, t->nv);
     if (t->nv > s->capvst) {
@@ -3643,6 +3645,11 @@ const unsigned char *ed_sw_pixels(ed_backend *b, int *w, int *h)
 void ed_sw_prune(ed_backend *b, int on)
 {
     ((soft *)b)->noprune = !on;
+}
+
+void ed_sw_cull(ed_backend *b, int on)
+{
+    ((soft *)b)->nocull = !on;
 }
 
 int ed_sw_pruned(ed_backend *b)

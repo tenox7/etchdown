@@ -16,7 +16,7 @@
  * only call the list.  The list holds each side of a face that may
  * show, turned to that side; OpenGL culls the sides turned away and
  * lights the faces (as r_soft.c lights them: the light moves with the
- * eye), so one list draws every view.  With the eye among the faces
+ * eye), so one list draws every view.  With the eye inside a solid
  * the culled sides must show: no list then.
  */
 #include <stdlib.h>
@@ -198,7 +198,7 @@ struct ed_ogl {
     int              style;
     int              state;
     int              nfaces;    /* faces() calls this frame */
-    int              among;     /* the eye is among the faces: no culling */
+    int              among;     /* the eye is inside a solid: no culling */
     int              soft;
     int              smooth;    /* the tessellated polygon has colors */
     tvert           *tv;        /* one polygon's corners */

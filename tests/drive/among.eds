@@ -1,0 +1,71 @@
+# The far side of a closed solid is not drawn (it is culled).  That
+# stops only with the eye in a solid, not with the eye among solids:
+# from between the houses of a village the faces are culled as from far
+# away.  The picture is the same with and without culling, but for a
+# hidden edge that reaches the surface in a pixel here and there.
+size 800 600
+scene village
+style shaded
+view iso
+extents
+expect behind 0
+expect inside 0
+# close in: points of the model are behind the eye
+zoom 0.25
+zoom 0.25
+expect behind 1
+expect inside 0
+style cull 0
+shot etdam0.ppm
+style cull 1
+shot etdam1.ppm
+expect samepic etdam0.ppm etdam1.ppm 40
+orbit 120 10
+pan 200 100
+expect behind 1
+expect inside 0
+style cull 0
+shot etdam0.ppm
+style cull 1
+shot etdam1.ppm
+expect samepic etdam0.ppm etdam1.ppm 40
+# the same for quick frames
+style quick 1
+orbit -200 -20
+pan -300 50
+expect behind 1
+expect inside 0
+style cull 0
+shot etdam0.ppm
+style cull 1
+shot etdam1.ppm
+expect samepic etdam0.ppm etdam1.ppm 40
+style quick 0
+# a house, from between its parts
+scene house
+view iso
+extents
+zoom 0.2
+orbit 100 20
+expect behind 1
+expect inside 0
+style cull 0
+shot etdam0.ppm
+style cull 1
+shot etdam1.ppm
+expect samepic etdam0.ppm etdam1.ppm 40
+# the eye in a solid: its far side shows, nothing is culled
+scene cube
+view iso
+extents
+expect inside 0
+zoom 0.1
+expect behind 1
+expect inside 1
+style cull 0
+shot etdam0.ppm
+style cull 1
+shot etdam1.ppm
+expect samepic etdam0.ppm etdam1.ppm
+remove etdam0.ppm
+remove etdam1.ppm

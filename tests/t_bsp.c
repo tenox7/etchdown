@@ -317,7 +317,9 @@ static void views(const char *name, int n)
         w.among = ed_gv_range(&c, &pb, &nz, &fz);
         for (i = 0, r = 0; i < pb.nv && !c.ortho; i++)
             r |= ed_v3_dot(ed_v3_sub(pb.v[i], c.eye), c.fwd) < c.near_d;
-        ED_CHECK(w.among == r);
+        /* no culling: only with points behind the eye, and the eye in
+           a solid (t_gvinside) */
+        ED_CHECK(w.among == (r && ed_gv_inside(&c, &pb)));
         /* a far end, not too far for HP's PEX and PHIGS */
         if (!c.ortho)
             ED_CHECK(ed_gv_far(nz) > nz && ed_gv_far(nz) <= 1.0e9);
@@ -490,10 +492,18 @@ static void frames(const char *name, int n)
         c.ortho = k % 4 == 3;
         ed_cam_update(&c, W, H);
         /* the depths: from what shows only, so the near end is never
-           nearer than ed_gv_range() has it */
-        ed_gv_range(&c, &pb, &onz, &ofz);
+           nearer than ed_gv_range() has it (but for the 8 pixels around
+           the view that a frame takes in, for wide lines: a face that
+           goes past the eye comes that much nearer there) */
+        r = ed_gv_range(&c, &pb, &onz, &ofz);
         among = ed_gv_frame(&f, &c, &pb, &nz, &fz);
-        rbad += nz < onz - 1e-9 * fabs(onz) || (c.ortho && fz > ofz + 1e-9);
+        ED_CHECK(among == r);
+        s = c.ortho ? 1.0
+            : sqrt((c.focal * c.focal + (0.5 * W + 8.0) * (0.5 * W + 8.0) +
+                    (0.5 * H + 8.0) * (0.5 * H + 8.0)) /
+                   (c.focal * c.focal + 0.25 * W * W + 0.25 * H * H));
+        rbad += nz < onz / s - 1e-9 * fabs(onz) ||
+                (c.ortho && fz > ofz + 1e-9);
         ntight += !c.ortho && nz > 2.0 * onz;
         ed_gv_npc(&c, nz, fz, m0);
         /* the mapping: camera.c's pixels, depths from 0 to 1 */
@@ -766,4 +776,377 @@ void t_bsp(void)
     views("cube", 60);
     views("stairs", 40);
     views("house", 16);
+}
+
+/* ---- the eye inside a solid (glview.h) ---------------------------- */
+
+/* 1: the point e is in a closed solid of pb; 0: in none; -1: can't
+   tell.  By rays to all sides: one that leaves a solid counts 1, one
+   that enters it -1. */
+static int in_solid(const ed_pbatch *pb, ed_v3 e)
+{
+    const double *pl;
+    ed_v3 d;
+    double z, dn, len;
+    int j, f, l, k, off, nb, nf, got = -1, n = 0, cls, r;
+
+    for (j = 0; j < 9 && n < 4; j++) {
+        d.x = rnd(-1.0, 1.0);
+        d.y = rnd(-1.0, 1.0);
+        d.z = rnd(-1.0, 1.0);
+        len = ed_v3_len(d);
+        if (len < 0.3)
+            continue;
+        d = ed_v3_scale(d, 1.0 / len);
+        nb = nf = 0;
+        for (f = 0, k = 0, off = 0; f < pb->np; f++) {
+            cls = pb->cls[f];
+            pl = pb->pl + 4 * f;
+            if (cls & (ED_FC_CULLB | ED_FC_CULLF)) {
+                z = meets(pb->v, pb->idx + off, pb->llen + k, pb->nloop[f],
+                          pl, e, d, 1e-6);
+                if (z == BORDER)
+                    break;
+                dn = pl[0] * d.x + pl[1] * d.y + pl[2] * d.z;
+                if (z > 0.0 && (cls & ED_FC_CULLB))
+                    nb += dn > 0.0 ? 1 : -1;
+                else if (z > 0.0)
+                    nf += dn > 0.0 ? 1 : -1;
+            }
+            for (l = 0; l < pb->nloop[f]; l++)
+                off += pb->llen[k++];
+        }
+        if (f < pb->np)
+            continue;           /* a border: another ray */
+        r = nb != 0 || nf != 0;
+        if (got >= 0 && r != got)
+            return -1;
+        got = r;
+        n++;
+    }
+    return n >= 3 ? got : -1;
+}
+
+/* 1: e is within r of a face of a solid, or of the box around one in
+   its plane */
+static int by_face(const ed_pbatch *pb, ed_v3 e, double r)
+{
+    const double *pl;
+    const ed_v3 *q;
+    ed_v3 lo, hi;
+    int f, l, i, k = 0, off = 0, k0, off0;
+
+    for (f = 0; f < pb->np; f++) {
+        k0 = k;
+        off0 = off;
+        for (l = 0; l < pb->nloop[f]; l++)
+            off += pb->llen[k++];
+        pl = pb->pl + 4 * f;
+        if (!(pb->cls[f] & (ED_FC_CULLB | ED_FC_CULLF)) ||
+            fabs(pl[0] * e.x + pl[1] * e.y + pl[2] * e.z - pl[3]) > r)
+            continue;
+        lo = hi = pb->v[pb->idx[off0]];
+        for (i = 1; i < pb->llen[k0]; i++) {
+            q = &pb->v[pb->idx[off0 + i]];
+            lo.x = q->x < lo.x ? q->x : lo.x;
+            lo.y = q->y < lo.y ? q->y : lo.y;
+            lo.z = q->z < lo.z ? q->z : lo.z;
+            hi.x = q->x > hi.x ? q->x : hi.x;
+            hi.y = q->y > hi.y ? q->y : hi.y;
+            hi.z = q->z > hi.z ? q->z : hi.z;
+        }
+        if (e.x >= lo.x - r && e.x <= hi.x + r && e.y >= lo.y - r &&
+            e.y <= hi.y + r && e.z >= lo.z - r && e.z <= hi.z + r)
+            return 1;
+    }
+    return 0;
+}
+
+/* What shows along the rays of a view is never a face that is culled:
+   the count of rays where it is. */
+static int culled_shows(const ed_camera *c, const ed_pbatch *pb, int among,
+                        int nray, int *nseen)
+{
+    ed_v3 o, d;
+    double z, best, wp[4], pl[4], t0, tol;
+    int i, f, l, k, off, near_f, near_k, near_off, bad = 0, cull, open;
+
+    for (i = 0; i < nray; i++) {
+        ed_cam_ray(c, rnd(0.0, W), rnd(0.0, H), &o, &d);
+        /* from the near plane on, with some room */
+        t0 = c->ortho ? -1e30 : 1.001 * c->near_d / ed_v3_dot(d, c->fwd);
+        tol = c->ortho ? 0.02 / c->scale : -0.02 / c->focal;
+        best = 1e30;
+        near_f = -1;
+        near_k = near_off = 0;
+        for (f = 0, k = 0, off = 0; f < pb->np; f++) {
+            z = meets(pb->v, pb->idx + off, pb->llen + k, pb->nloop[f],
+                      pb->pl + 4 * f, o, d, tol);
+            if (z == BORDER)
+                break;
+            if (z > t0 && z < best) {
+                best = z;
+                near_f = f;
+                near_k = k;
+                near_off = off;
+            }
+            for (l = 0; l < pb->nloop[f]; l++)
+                off += pb->llen[k++];
+        }
+        if (f < pb->np || near_f < 0 ||
+            !ed_gv_plane(c, pb, near_f, near_k, near_off, wp, pl))
+            continue;
+        ++*nseen;
+        if (!ed_gv_culled(pb->cls[near_f], ed_gv_back(c, pl), among))
+            continue;
+        /* a culled one: another in its place shows as well */
+        open = 0;
+        for (f = 0, k = 0, off = 0; f < pb->np && !open; f++) {
+            if (f != near_f &&
+                ed_gv_plane(c, pb, f, k, off, wp, pl)) {
+                cull = ed_gv_culled(pb->cls[f], ed_gv_back(c, pl), among);
+                z = cull ? NOWHERE
+                         : meets(pb->v, pb->idx + off, pb->llen + k,
+                                 pb->nloop[f], pb->pl + 4 * f, o, d, tol);
+                open = z > t0 && z - best < 1e-6 * (1.0 + best);
+            }
+            for (l = 0; l < pb->nloop[f]; l++)
+                off += pb->llen[k++];
+        }
+        bad += !open;
+    }
+    return bad;
+}
+
+/* the eye of c at e, looking some way */
+static void eye_at(ed_camera *c, ed_v3 e, double dist)
+{
+    c->yaw = rnd(-3.2, 3.2);
+    c->pitch = rnd(-1.4, 1.5);
+    c->dist = dist;
+    ed_cam_update(c, W, H);
+    c->target = ed_v3_add(e, ed_v3_scale(c->fwd, dist));
+    ed_cam_update(c, W, H);
+}
+
+static void solids(const char *name, int n, int want_in)
+{
+    ed_model m;
+    ed_msnap ms;
+    ed_camera c;
+    ed_pbatch pb;
+    ed_gvframe fr;
+    ed_v3 lo, hi, e, a, b;
+    double size, nz, fz, r;
+    int k, i, truth, got, among, miss = 0, extra = 0, nin = 0, nout = 0;
+    int shown = 0, nseen = 0, nnear = 0, ncull = 0, past, differ = 0;
+    int f, l, kk, off;
+
+    memset(&fr, 0, sizeof fr);
+    ed_md_init(&m);
+    ed_ms_init(&ms);
+    if (!ed_ts_build(&m.s, name))
+        ed_ds_build(&m, name);
+    ed_ms_build(&ms, &m, 0, 0);
+    pb = ms.allf;
+    lo = ms.mesh.box.lo;
+    hi = ms.mesh.box.hi;
+    size = ed_v3_len(ed_v3_sub(hi, lo));
+    ed_cam_init(&c);
+    ed_cam_update(&c, W, H);
+    for (k = 0; k < n; k++) {
+        /* in and around the model; right over or under a corner or an
+           edge */
+        e.x = rnd(lo.x - 0.1 * size, hi.x + 0.1 * size);
+        e.y = rnd(lo.y - 0.1 * size, hi.y + 0.1 * size);
+        e.z = rnd(lo.z - 0.1 * size, hi.z + 0.1 * size);
+        if (k % 6 == 5 && pb.np > 0) {
+            /* a hair in front of a face: the near plane cuts it */
+            f = rand() % pb.np;
+            for (i = 0, kk = 0, off = 0; i < f; i++)
+                for (l = 0; l < pb.nloop[i]; l++)
+                    off += pb.llen[kk++];
+            e.x = e.y = e.z = 0.0;
+            for (i = 0; i < pb.llen[kk]; i++)
+                e = ed_v3_add(e, pb.v[pb.idx[off + i]]);
+            e = ed_v3_scale(e, 1.0 / pb.llen[kk]);
+            r = rnd(0.05, 1.5);
+            e.x += r * pb.pl[4 * f];
+            e.y += r * pb.pl[4 * f + 1];
+            e.z += r * pb.pl[4 * f + 2];
+        } else if (k % 4 == 1 && pb.nv > 0) {
+            a = pb.v[rand() % pb.nv];
+            e.x = a.x;
+            e.y = a.y;
+        } else if (k % 4 == 2 && ms.mesh.ne > 0) {
+            i = rand() % ms.mesh.ne;
+            a = pb.v[ms.mesh.e[2 * i]];
+            b = pb.v[ms.mesh.e[2 * i + 1]];
+            e.x = 0.5 * (a.x + b.x);
+            e.y = 0.5 * (a.y + b.y);
+        } else if (k % 4 == 3) {
+            e.x = rnd(0.7 * lo.x + 0.3 * hi.x, 0.3 * lo.x + 0.7 * hi.x);
+            e.y = rnd(0.7 * lo.y + 0.3 * hi.y, 0.3 * lo.y + 0.7 * hi.y);
+            e.z = rnd(0.9 * lo.z + 0.1 * hi.z, 0.4 * lo.z + 0.6 * hi.z);
+        }
+        eye_at(&c, e, size * rnd(0.001, 0.5));
+        c.eye = e;              /* (to the last bit) */
+        truth = in_solid(&pb, e);
+        got = ed_gv_inside(&c, &pb);
+        r = 2.0 * c.near_d * sqrt(1.0 + 0.25 * (W * W + H * H) /
+                                  (c.focal * c.focal));
+        if (truth < 0)
+            continue;
+        if (by_face(&pb, e, 1.5 * r)) {
+            nnear++;
+        } else {
+            nin += truth;
+            nout += !truth;
+            miss += truth && !got;
+            extra += !truth && got;
+        }
+        /* a view from there: what shows is not culled, and both ways
+           to start a frame say the same */
+        ed_cam_update(&c, W, H);
+        c.ortho = k % 8 == 7;
+        ed_cam_update(&c, W, H);
+        among = ed_gv_range(&c, &pb, &nz, &fz);
+        differ += ed_gv_frame(&fr, &c, &pb, &nz, &fz) != among;
+        for (i = 0, past = 0; i < pb.nv && !c.ortho; i++)
+            past |= ed_v3_dot(ed_v3_sub(pb.v[i], c.eye), c.fwd) < c.near_d;
+        ncull += past && !among;
+        shown += culled_shows(&c, &pb, among, 12, &nseen);
+        c.ortho = 0;
+    }
+    ED_CHECK(miss == 0);
+    ED_CHECK(extra == 0);
+    ED_CHECK(shown == 0);
+    ED_CHECK(differ == 0);
+    ED_CHECK(nout > 0 && nseen > 0);
+    ED_CHECK(!want_in || (nin > 0 && ncull > 0));
+    if (miss || extra || shown || differ ||
+        getenv("ETCHDOWN_TRACE") != NULL)
+        printf("inside: %s, %d faces: eye in %d, out %d, by a face %d; "
+               "missed %d, too many %d; %d of %d rays show a culled face; "
+               "%d frames with points behind cull\n", name, pb.np, nin,
+               nout, nnear, miss, extra, shown, nseen, ncull);
+    ed_gv_frame_free(&fr);
+    ed_ms_free(&ms);
+    ed_md_free(&m);
+}
+
+/* a box, its normals out (or in: flip); 8 points and 6 loops of 4 */
+static void box(ed_v3 *v, int *idx, double lo, double hi, int flip,
+                int base)
+{
+    static const int q[6][4] = {
+        { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 },
+        { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 }
+    };
+    int i, j;
+
+    for (i = 0; i < 8; i++) {
+        v[i].x = i & 1 ? hi : lo;
+        v[i].y = i & 2 ? hi : lo;
+        v[i].z = i & 4 ? hi : lo;
+    }
+    for (i = 0; i < 6; i++)
+        for (j = 0; j < 4; j++)
+            idx[4 * i + j] = base + q[i][flip ? 3 - j : j];
+}
+
+/* Boxes made by hand: one, one inside out, one with a hollow. */
+static void boxes(void)
+{
+    static const double at[] = { -5.0, 0.0, 1.5, 5.0, 8.5, 10.0, 15.0 };
+    ed_camera c;
+    ed_pbatch pb;
+    ed_v3 v[16];
+    double pl[48], wp[4], vp[4], x, y, z;
+    unsigned char cls[12];
+    int idx[48], llen[12], nloop[12], i, j, k, kind, in, got;
+    int bad = 0, n = 0;
+
+    ed_cam_init(&c);
+    ed_cam_update(&c, W, H);
+    c.near_d = 0.001;           /* (by a face: 0.002 from it) */
+    for (kind = 0; kind < 3; kind++) {
+        memset(&pb, 0, sizeof pb);
+        box(v, idx, 0.0, 10.0, kind == 1, 0);
+        box(v + 8, idx + 24, 3.0, 7.0, 1, 8);
+        pb.v = v;
+        pb.nv = kind == 2 ? 16 : 8;
+        pb.idx = idx;
+        pb.llen = llen;
+        pb.nloop = nloop;
+        pb.np = kind == 2 ? 12 : 6;
+        pb.cls = cls;
+        for (i = 0; i < 12; i++) {
+            llen[i] = 4;
+            nloop[i] = 1;
+            cls[i] = (unsigned char)(i < 6 && kind != 1 ? ED_FC_CULLB
+                                                        : ED_FC_CULLF);
+        }
+        /* once with the planes given, once without */
+        for (k = 0; k < 2; k++) {
+            for (i = 0; i < pb.np; i++) {
+                ED_CHECK(ed_gv_plane(&c, &pb, i, i, 4 * i, wp, vp));
+                memcpy(pl + 4 * i, wp, sizeof wp);
+            }
+            pb.pl = k ? pl : NULL;
+            for (i = 0; i < 7 * 7 * 7; i++) {
+                x = at[i % 7];
+                y = at[i / 7 % 7];
+                z = at[i / 49];
+                in = x > 0.0 && x < 10.0 && y > 0.0 && y < 10.0 &&
+                     z > 0.0 && z < 10.0;
+                /* (in line with the sides, and a hair off) */
+                for (j = 0; j < 3; j++) {
+                    c.eye.x = j == 1 ? x + 1e-9 : x;
+                    c.eye.y = j == 2 ? y - 1e-9 : y;
+                    c.eye.z = z;
+                    got = ed_gv_inside(&c, &pb);
+                    /* on a face: either answer */
+                    if ((x == 0.0 || x == 10.0 || y == 0.0 || y == 10.0 ||
+                         z == 0.0 || z == 10.0) && x >= 0.0 && x <= 10.0 &&
+                        y >= 0.0 && y <= 10.0 && z >= 0.0 && z <= 10.0)
+                        continue;
+                    n++;
+                    /* (in the hollow the eye is in the outer box) */
+                    bad += got != in;
+                }
+            }
+        }
+    }
+    ED_CHECK(bad == 0 && n > 1000);
+    /* the outward faces of the first box point out */
+    box(v, idx, 0.0, 10.0, 0, 0);
+    memset(&pb, 0, sizeof pb);
+    pb.v = v;
+    pb.nv = 8;
+    pb.idx = idx;
+    pb.llen = llen;
+    pb.nloop = nloop;
+    pb.np = 6;
+    for (i = 0; i < 6; i++) {
+        ED_CHECK(ed_gv_plane(&c, &pb, i, i, 4 * i, wp, vp));
+        ED_CHECK(wp[0] * 5.0 + wp[1] * 5.0 + wp[2] * 5.0 - wp[3] < 0.0);
+    }
+    /* a parallel view has no eye */
+    pb.cls = cls;
+    c.ortho = 1;
+    c.eye.x = c.eye.y = c.eye.z = 5.0;
+    ED_CHECK(!ed_gv_inside(&c, &pb));
+}
+
+void t_gvinside(void)
+{
+    srand(21);
+    boxes();
+    solids("cube", 400, 1);
+    solids("stairs", 300, 1);
+    solids("house", 300, 1);
+    solids("vase", 200, 0);
+    solids("castle", 120, 0);
+    solids("village", 60, 1);
 }

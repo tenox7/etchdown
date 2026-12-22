@@ -123,7 +123,7 @@ struct ed_pex {
     int              style;
     int              state;
     int              nfaces;    /* faces() calls this frame */
-    int              among;     /* the eye is among the faces: no culling */
+    int              among;     /* the eye is inside a solid: no culling */
     double           nz;        /* the near plane */
     ed_gvcut        *cut;
     ed_gvframe       fr;        /* depths, and what can't show */
@@ -680,8 +680,7 @@ static void send_poly(ed_pex *px, const ed_pbatch *pb, int p, int k0,
     const double *vn;
     int nl = pb->nloop[p], l, i, cnt, at = 0, nidx = 0, shape;
 
-    if (px->among ||
-        ed_gv_nearer(&px->fr, pb->v, pb->idx + off0, pb->llen[k0])) {
+    if (ed_gv_nearer(&px->fr, pb->v, pb->idx + off0, pb->llen[k0])) {
         cut = ed_gv_cut(px->cut, c, px->nz, pb, p, k0, off0, smooth);
         if (cut == NULL)
             return;

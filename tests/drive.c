@@ -51,6 +51,7 @@
  *   style xray 0|1 | style back 0|1   X-ray, Back Edges
  *   style quick 0|1    shots as quick frames (the plane tree, no depth)
  *   style prune 0|1    ... that leave out what is out of view (1)
+ *   style cull 0|1     shots without the far sides of solids (1)
  *   bench N            draw N frames, turning: the time per frame
  *   bpp 1|2|4          bytes a pixel for bench (shot and expect pixel
  *                      need 4)
@@ -79,6 +80,9 @@
  *   expect stroke POS POS #RRGGBB [TOL]   a line of that color from the
  *                      one to the other, with no gap
  *   expect pruned 0|1  the last quick shot left branches out of view out
+ *   expect inside 0|1  the eye is in a closed solid, or a hair from
+ *                      one (glview.h: then no face is culled)
+ *   expect behind 0|1  points of the model are behind the eye
  *   expect closed N    open edges of the exported mesh (0: every solid
  *                      closed)
  *   intersect model|sel|ctx   Intersect Faces with ...
@@ -105,6 +109,7 @@
 #include "view/nav.h"
 #include "render/msnap.h"
 #include "render/scene.h"
+#include "render/glview.h"
 #include "render/r_soft.h"
 #include "render/testscn.h"
 #include "io/etd.h"
@@ -613,6 +618,8 @@ static int run(char *line)
             QUICK = atoi(tok[2]);
         else if (strcmp(tok[1], "prune") == 0 && n == 3)
             ed_sw_prune(BE, atoi(tok[2]));
+        else if (strcmp(tok[1], "cull") == 0 && n == 3)
+            ed_sw_cull(BE, atoi(tok[2]));
         else
             return 0;
     } else if (IS("scene") && n == 2) {
@@ -1266,6 +1273,24 @@ static int run(char *line)
             d = best;
             if (d > tol)
                 fail("pixel is %s, not %s", msg, tok[3]);
+        } else if (strcmp(tok[1], "inside") == 0 && n == 3) {
+            /* expect inside 0|1: ed_gv_inside() for the view */
+            ed_ms_build(&MS, &M, HIDDEN, C.hface);
+            ed_cam_update(&CAM, W, H);
+            if (ed_gv_inside(&CAM, &MS.allf) != (atoi(tok[2]) != 0))
+                fail("the eye is %sin a solid%s",
+                     atoi(tok[2]) != 0 ? "not " : "", "");
+        } else if (strcmp(tok[1], "behind") == 0 && n == 3) {
+            /* expect behind 0|1: points of the model are behind the
+               eye (its near plane), in perspective */
+            ed_ms_build(&MS, &M, HIDDEN, C.hface);
+            ed_cam_update(&CAM, W, H);
+            for (i = 0, k = 0; i < MS.mesh.nv && !CAM.ortho; i++)
+                k |= ed_v3_dot(ed_v3_sub(MS.mesh.v[i], CAM.eye), CAM.fwd) <
+                     CAM.near_d;
+            if (k != (atoi(tok[2]) != 0))
+                fail("%s point of the model is behind the eye%s",
+                     k ? "a" : "no", "");
         } else if (strcmp(tok[1], "pruned") == 0 && n == 3) {
             /* expect pruned 0|1: the last quick frame left branches out */
             if ((ed_sw_pruned(BE) > 0) != (atoi(tok[2]) != 0)) {

@@ -59,6 +59,10 @@ int ed_sw_write_ppm(ed_backend *b, const char *path);
 void ed_sw_prune(ed_backend *b, int on);
 int  ed_sw_pruned(ed_backend *b);
 
+/* The far side of a closed solid is not drawn (backend.h: ED_FC_CULLB).
+   ed_sw_cull(b, 0): it is (tests: the picture must be the same). */
+void ed_sw_cull(ed_backend *b, int on);
+
 /* The colors of these pictures, for backends that draw them another
    way (r_pex.c).  A palette entry (ED_COL_*) as 0xRRGGBB; a face's flat
    color as faces() paints it, from its plane in view space (x right, y
