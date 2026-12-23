@@ -55,6 +55,19 @@ typedef struct {
     int       capacls;
     int      *ef, nef, capef;           /* per mesh edge its two faces in
                                            that batch (ed_lbatch.ef) */
+    /* the dimensions of every set, in the world: for each its two
+       ends and its offset (dmp), its class (0 normal, 1 outside the
+       context, 2 selected) and, in the active set, its handle (else 0);
+       then this view's lines of them (ed_ms_dims), by class */
+    ed_v3    *dmp;
+    ed_u8    *dmc;
+    ed_h     *dmh;
+    int       ndm, capdm;
+    int       units, prec;              /* the model's, for their texts */
+    ed_v3    *dmv;
+    int       ndmv, capdmv;
+    int      *dml[3], ndml[3], capdml[3];
+    ed_lbatch dmb[3];
     ed_lbatch selb, hidb, dimb, guib, gselb, profb[3];
     ed_pbatch faces;            /* selected faces (and the tool's) */
     ed_pbatch allf;             /* all faces */
@@ -69,6 +82,9 @@ void ed_ms_free(ed_msnap *ms);
 void ed_ms_build(ed_msnap *ms, ed_model *m, int show_hidden, ed_h hface);
 /* The profiles for camera c: call before each ed_scn_build. */
 void ed_ms_profile(ed_msnap *ms, const ed_camera *c);
+/* The dimensions' lines and texts for camera c: call before each
+   ed_scn_build, as ed_ms_profile. */
+void ed_ms_dims(ed_msnap *ms, const ed_camera *c);
 /* Vertices v[0..n-1] of the active set were moved so that every face
    keeps its direction (ED_MD_MOVE): the same snapshot with them there.
    Where the picture from c changes goes into r (x0 y0 x1 y1, the last

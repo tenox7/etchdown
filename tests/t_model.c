@@ -5,6 +5,8 @@
 #include "ed_test.h"
 #include "port/ed_port.h"
 #include "tool/tool.h"
+#include "view/dimline.h"
+#include "io/etd.h"
 
 static ed_v3 P(double x, double y, double z)
 {
@@ -603,8 +605,142 @@ static void t_tape_info(void)
     done();
 }
 
+/* the one dimension of s */
+static ed_h the_dim(ed_eset *s)
+{
+    int i;
+
+    for (i = 1; i < ED_GN(s, ED_GX); i++)
+        if (ed_g_alive(s, ED_GX, (ed_h)i))
+            return (ed_h)i;
+    return 0;
+}
+
+static ed_h vert_at(ed_eset *s, ed_v3 p)
+{
+    int i;
+
+    for (i = 1; i < ED_GN(s, ED_GV); i++)
+        if (ed_g_alive(s, ED_GV, (ed_h)i) &&
+            ed_v3_dist(ED_GVP(s, i)->p, p) < 1e-9)
+            return (ed_h)i;
+    return 0;
+}
+
+/* Dimensions: an end on a vertex follows it and stays behind when the
+   vertex goes; undo; a copy of the set; the file. */
+static void t_dims(void)
+{
+    ed_model M, N;
+    ed_etdinfo inf;
+    ed_sbuf b, d0, d1;
+    ed_eset c;
+    ed_m4 T;
+    ed_h va, vb, x, e;
+    ed_v3 a1, b1;
+    ed_gres r;
+
+    ed_md_init(&M);
+    ED_CHECK(ed_md_line(&M, P(0, 0, 0), P(40, 0, 0), NULL, &r) ==
+             ED_G_OK);
+    va = vert_at(M.as, P(0, 0, 0));
+    vb = vert_at(M.as, P(40, 0, 0));
+    ED_CHECK(va != 0 && vb != 0);
+    /* one point twice: none */
+    ED_CHECK(ed_md_dimension(&M, P(0, 0, 0), va, P(0, 0, 0), va,
+                             P(0, 5, 0)) == ED_G_SHORT);
+    ED_CHECK(ed_md_dimension(&M, P(1, 1, 1), 0, P(1, 1, 1), 0,
+                             P(0, 5, 0)) == ED_G_SHORT);
+    ED_CHECK(ed_g_count(M.as, ED_GX) == 0);
+    ED_CHECK(ed_md_dimension(&M, P(9, 9, 9), va, P(9, 9, 9), vb,
+                             P(3, 5, 0)) == ED_G_OK);
+    x = the_dim(M.as);
+    ED_CHECK(x != 0 && ed_g_count(M.as, ED_GX) == 1 && valid(M.as));
+    /* the ends are the vertices', not the points given */
+    ED_CHECK(ed_v3_dist(ed_g_dimend(M.as, x, 0), P(0, 0, 0)) < 1e-12 &&
+             ed_v3_dist(ed_g_dimend(M.as, x, 1), P(40, 0, 0)) < 1e-12);
+    /* the line: what of the offset lies across the two ends */
+    ED_CHECK(ed_dm_place(P(0, 0, 0), P(40, 0, 0), P(3, 5, 0), &a1, &b1) &&
+             ed_v3_dist(a1, P(0, 5, 0)) < 1e-12 &&
+             ed_v3_dist(b1, P(40, 5, 0)) < 1e-12);
+    ED_CHECK(!ed_dm_place(P(1, 1, 1), P(1, 1, 1), P(0, 5, 0), &a1, &b1));
+    /* a vertex moves: its end goes along; both move: the offset turns */
+    ed_m4_translate(&T, P(10, 0, 0));
+    ED_CHECK(ed_md_xform(&M, "Move", &vb, 1, &T) == ED_G_OK);
+    ED_CHECK(ed_v3_dist(ed_g_dimend(M.as, x, 1), P(50, 0, 0)) < 1e-12 &&
+             ed_v3_dist(ED_GXP(M.as, x)->off, P(3, 5, 0)) < 1e-12);
+    ed_m4_rotate(&T, P(0, 0, 1), 3.14159265358979323846 / 2);
+    {
+        ed_h both[2];
+
+        both[0] = va;
+        both[1] = vb;
+        ED_CHECK(ed_md_xform(&M, "Turn", both, 2, &T) == ED_G_OK);
+    }
+    ED_CHECK(ed_v3_dist(ed_g_dimend(M.as, x, 1), P(0, 50, 0)) < 1e-9 &&
+             ed_v3_dist(ED_GXP(M.as, x)->off, P(-5, 3, 0)) < 1e-9);
+    ED_CHECK(ed_md_undo(&M) && ed_md_undo(&M));
+    ED_CHECK(ed_v3_dist(ed_g_dimend(M.as, x, 1), P(40, 0, 0)) < 1e-12 &&
+             ed_v3_dist(ED_GXP(M.as, x)->off, P(3, 5, 0)) < 1e-12);
+
+    /* a copy of the set has it, on the copies of the vertices */
+    ed_g_init(&c, 0.0);
+    ed_m4_translate(&T, P(0, 0, 7));
+    ED_CHECK(ed_g_clone(&c, M.as, NULL, 0, NULL, 0, NULL, 0, &T) ==
+             ED_G_OK);
+    ED_CHECK(ed_g_count(&c, ED_GX) == 1 && valid(&c));
+    ED_CHECK(ED_GXP(&c, the_dim(&c))->v[0] != 0 &&
+             ED_GXP(&c, the_dim(&c))->v[1] != 0 &&
+             ed_v3_dist(ed_g_dimend(&c, the_dim(&c), 1), P(40, 0, 7)) <
+             1e-12);
+    ed_g_free(&c);
+
+    /* the file: the same model back */
+    ed_sb_init(&b);
+    ed_sb_init(&d0);
+    ed_sb_init(&d1);
+    ed_etd_write(&M, NULL, &b);
+    ED_CHECK(strstr(b.s, "\ndim v ") != NULL);
+    ed_md_init(&N);
+    ED_CHECK(ed_etd_read(&N, b.s, b.n, &inf) && inf.skipped == 0);
+    ed_md_dump(&M, &d0);
+    ed_md_dump(&N, &d1);
+    ED_CHECK(strcmp(d0.s, d1.s) == 0 && strstr(d0.s, "\nx 1\n") != NULL);
+    ED_CHECK(ed_g_count(N.as, ED_GX) == 1 &&
+             ED_GXP(N.as, the_dim(N.as))->v[0] != 0);
+    ed_md_free(&N);
+
+    /* the edge goes, and its vertices with it: the dimension stays
+       where it was, on no vertex; undo puts it back on them */
+    e = ed_g_edge_of(M.as, va, vb);
+    ED_CHECK(e != 0 && ed_md_erase(&M, &e, 1) == ED_G_OK);
+    ED_CHECK(ed_g_count(M.as, ED_GV) == 0 && ed_g_alive(M.as, ED_GX, x));
+    ED_CHECK(ED_GXP(M.as, x)->v[0] == 0 && ED_GXP(M.as, x)->v[1] == 0 &&
+             ed_v3_dist(ed_g_dimend(M.as, x, 0), P(0, 0, 0)) < 1e-12 &&
+             ed_v3_dist(ed_g_dimend(M.as, x, 1), P(40, 0, 0)) < 1e-12 &&
+             valid(M.as));
+    /* ... and is saved by its points */
+    ed_sb_clear(&b);
+    ed_etd_write(&M, NULL, &b);
+    ED_CHECK(strstr(b.s, "\ndim p 0 0 0 p 40 0 0 off 3 5 0\n") != NULL);
+    ED_CHECK(ed_md_undo(&M));
+    ED_CHECK(ED_GXP(M.as, x)->v[0] == va && ED_GXP(M.as, x)->v[1] == vb &&
+             valid(M.as));
+    /* erased as a selected thing; undo, redo */
+    ed_md_sel_set(&M, ED_SK_DIM, x, ED_SEL_SET);
+    ED_CHECK(M.nsel == 1 && ed_md_erase_sel(&M) == ED_G_OK);
+    ED_CHECK(ed_g_count(M.as, ED_GX) == 0 && M.nsel == 0);
+    ED_CHECK(ed_md_undo(&M) && ed_g_count(M.as, ED_GX) == 1);
+    ED_CHECK(ed_md_redo(&M) && ed_g_count(M.as, ED_GX) == 0);
+    ed_sb_free(&b);
+    ed_sb_free(&d0);
+    ed_sb_free(&d1);
+    ed_md_free(&M);
+}
+
 void t_model(void)
 {
+    t_dims();
     t_tape_info();
     t_pp_kernel();
     t_walk1();

@@ -130,6 +130,13 @@ static void click(ed_tctx *c, int x, int y, int clicks, int mods)
     int mode = mode_of(mods);
     ed_hit h;
 
+    /* a dimension's lines first: they are thin, and beside the model */
+    if (ed_pick_dim(c->cam, c->m->as, (double)x, (double)y, c->ap, &h)) {
+        if (mode == ED_SEL_SET && clicks == 1)
+            ed_md_sel_clear(c->m);
+        set(c->m, ED_SK_DIM, h.h, mode == ED_SEL_SET ? ED_SEL_ADD : mode);
+        return;
+    }
     if (!ed_pick_any(c->cam, c->m->as, c->m->sets, c->m->nsets, (double)x,
                      (double)y, c->ap, c->hidden ? ED_PICK_HIDDEN : 0, &h)) {
         if (mode == ED_SEL_SET)

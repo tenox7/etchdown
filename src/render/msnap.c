@@ -12,6 +12,8 @@
 #include "port/ed_port.h"
 #include "render/msnap.h"
 #include "doc/material.h"
+#include "view/dimline.h"
+#include "vcb/vcb.h"
 
 /* what a set is to the context */
 enum { OUTSIDE, ACTIVE, INSIDE, PICKED };
@@ -51,6 +53,13 @@ void ed_ms_free(ed_msnap *ms)
     ed_free(ms->argb);
     ed_free(ms->anrm);
     ed_free(ms->ef);
+    ed_free(ms->dmp);
+    ed_free(ms->dmc);
+    ed_free(ms->dmh);
+    ed_free(ms->dmv);
+    ed_free(ms->dml[0]);
+    ed_free(ms->dml[1]);
+    ed_free(ms->dml[2]);
     ed_ms_init(ms);
 }
 
@@ -540,6 +549,36 @@ static int *faces_of(ed_msnap *ms, ed_model *m, ed_eset *s, const ed_m4 *M,
     return pmap;
 }
 
+/* set s's dimensions, in the world */
+static void dims_of(ed_msnap *ms, ed_model *m, ed_eset *s, const ed_m4 *M,
+                    int st)
+{
+    ed_v3 *p;
+    int i;
+
+    for (i = 1; i < ED_GN(s, ED_GX); i++) {
+        if (!ed_g_alive(s, ED_GX, (ed_h)i))
+            continue;
+        if (ms->ndm == ms->capdm) {
+            ms->capdm = ms->capdm ? 2 * ms->capdm : 16;
+            ms->dmp = (ed_v3 *)ed_realloc(ms->dmp, (size_t)ms->capdm * 3 *
+                                          sizeof(ed_v3));
+            ms->dmc = (ed_u8 *)ed_realloc(ms->dmc, (size_t)ms->capdm);
+            ms->dmh = (ed_h *)ed_realloc(ms->dmh, (size_t)ms->capdm *
+                                         sizeof(ed_h));
+        }
+        p = ms->dmp + 3 * ms->ndm;
+        p[0] = ed_m4_point(M, ed_g_dimend(s, (ed_h)i, 0));
+        p[1] = ed_m4_point(M, ed_g_dimend(s, (ed_h)i, 1));
+        p[2] = ed_m4_dir(M, ED_GXP(s, i)->off);
+        ms->dmh[ms->ndm] = st == ACTIVE ? (ed_h)i : 0;
+        ms->dmc[ms->ndm++] = (ed_u8)(st == OUTSIDE ? 1 :
+                                     st == ACTIVE &&
+                                     ed_md_sel(m, ED_SK_DIM, (ed_h)i) ? 2
+                                                                      : 0);
+    }
+}
+
 /* onpath: s is an ancestor of the active set (on the context path) */
 static void walk(ed_msnap *ms, ed_model *m, ed_eset *s, const ed_m4 *M,
                  int st, int depth, int onpath, int show_hidden, ed_u32 imat)
@@ -566,6 +605,8 @@ static void walk(ed_msnap *ms, ed_model *m, ed_eset *s, const ed_m4 *M,
         ed_free(vm);
     }
     ed_free(pmap);
+    if (s->p[ED_GX].live > 0)
+        dims_of(ms, m, s, M, st);
     for (i = 1; i < ED_GN(s, ED_GI); i++) {
         if (!ed_g_alive(s, ED_GI, (ed_h)i) ||
             ed_g_ihidden(&m->s, ED_GIP(s, i)) ||
@@ -644,6 +685,62 @@ static void guides(ed_msnap *ms, ed_model *m)
     }
 }
 
+/* a line of a dimension of class cls, from ed_dm_lines */
+typedef struct {
+    ed_msnap *ms;
+    int       cls;
+} dmctx;
+
+static void dim_seg(void *ctx, ed_v3 a, ed_v3 b)
+{
+    dmctx *d = (dmctx *)ctx;
+    ed_msnap *ms = d->ms;
+
+    if (ms->ndmv + 2 > ms->capdmv) {
+        ms->capdmv = ms->capdmv ? 2 * ms->capdmv : 256;
+        ms->dmv = (ed_v3 *)ed_realloc(ms->dmv, (size_t)ms->capdmv *
+                                      sizeof(ed_v3));
+    }
+    ms->dmv[ms->ndmv] = a;
+    ms->dmv[ms->ndmv + 1] = b;
+    ipush(&ms->dml[d->cls], &ms->ndml[d->cls], &ms->capdml[d->cls],
+          ms->ndmv);
+    ipush(&ms->dml[d->cls], &ms->ndml[d->cls], &ms->capdml[d->cls],
+          ms->ndmv + 1);
+    ms->ndmv += 2;
+}
+
+void ed_ms_dims(ed_msnap *ms, const ed_camera *c)
+{
+    static const int color[3] = { ED_COL_EDGE, ED_COL_GUIDE,
+                                  ED_COL_SELECT };
+    char text[64];
+    const ed_v3 *p;
+    dmctx d;
+    int i;
+
+    ms->ndmv = ms->ndml[0] = ms->ndml[1] = ms->ndml[2] = 0;
+    d.ms = ms;
+    for (i = 0; i < ms->ndm; i++) {
+        p = ms->dmp + 3 * i;
+        d.cls = ms->dmc[i];
+        ed_vcb_fmt(ed_v3_dist(p[0], p[1]), ms->units, ms->prec, text,
+                   (int)sizeof text);
+        ed_dm_lines(c, p[0], p[1], p[2], text, dim_seg, &d);
+    }
+    for (i = 0; i < 3; i++) {
+        ms->dmb[i].v = ms->dmv;
+        ms->dmb[i].nv = ms->ndmv;
+        ms->dmb[i].e = ms->dml[i];
+        ms->dmb[i].ne = ms->ndml[i] / 2;
+        ms->dmb[i].color = color[i];
+        ms->dmb[i].dash = ED_DASH_SOLID;
+        ms->dmb[i].width = 1;
+        ms->dmb[i].ef = NULL;
+        ms->dmb[i].key = 0;
+    }
+}
+
 int ed_ms_marks(const ed_msnap *ms, const ed_camera *c, ed_oitem *ov,
                 int max)
 {
@@ -685,6 +782,10 @@ void ed_ms_build(ed_msnap *ms, ed_model *m, int show_hidden, ed_h hface)
     ms->npe = ms->npo[0] = ms->npo[1] = ms->npo[2] = 0;
     ms->naidx = ms->nalen = ms->nanl = 0;
     ms->nef = 0;
+    ms->ndm = 0;
+    ms->dmb[0].ne = ms->dmb[1].ne = ms->dmb[2].ne = 0;
+    ms->units = m->units;
+    ms->prec = m->prec;
     ed_m4_ident(&I);
     walk(ms, m, &m->s, &I, m->npath == 0 ? ACTIVE : OUTSIDE, 0,
          m->npath > 0, show_hidden, 0);
@@ -956,6 +1057,16 @@ int ed_ms_slide(ed_msnap *ms, ed_model *m, const ed_h *v, int n,
     new_key(ms);
     ed_free(mark);
     ed_free(fm);
+    /* the active set's dimensions go along: where, is not told */
+    for (i = 0; i < ms->ndm; i++)
+        if (ms->dmh[i] != 0 && ed_g_alive(m->as, ED_GX, ms->dmh[i])) {
+            ms->dmp[3 * i] = ed_m4_point(&ms->am, ed_g_dimend(m->as,
+                                         ms->dmh[i], 0));
+            ms->dmp[3 * i + 1] = ed_m4_point(&ms->am, ed_g_dimend(m->as,
+                                             ms->dmh[i], 1));
+        }
+    if (ms->ndm != 0)
+        return 0;
     return area_rect(&a, r);
 }
 
@@ -1100,6 +1211,8 @@ int ed_ms_diff(const ed_msnap *a, const ed_msnap *b, const ed_camera *c,
 
     if (!same_guides(a, b))             /* they go across the view */
         return 0;
+    if (a->ndm != 0 || b->ndm != 0)     /* their texts turn with it */
+        return 0;
     memset(&ia, 0, sizeof ia);
     memset(&ib, 0, sizeof ib);
     list(&ia, a);
@@ -1153,7 +1266,10 @@ void ed_ms_attach(ed_msnap *ms, ed_scene *scn, int show_hidden)
     scn->xb[k++] = &ms->guib;
     scn->xb[k++] = &ms->profb[0];
     scn->xb[k++] = &ms->gselb;
+    scn->xb[k++] = &ms->dmb[1];
+    scn->xb[k++] = &ms->dmb[0];
     scn->xb[k++] = &ms->selb;
+    scn->xb[k++] = &ms->dmb[2];
     scn->xb[k++] = &ms->profb[2];
     if (show_hidden)
         scn->xb[k++] = &ms->hidb;

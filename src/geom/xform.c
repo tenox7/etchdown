@@ -100,6 +100,7 @@ int ed_g_transform(ed_eset *s, const ed_h *verts, int nv, const ed_m4 *M)
     ed_h v, e0, e, c0, c, f, cu;
     ed_plane pl;
     ed_gcurve u;
+    const ed_gdim *x;
     int i, ok = 1, all, n = ED_GN(s, ED_GV);
 
     mk = (ed_u8 *)ed_calloc((size_t)n + 1, 1);
@@ -158,6 +159,16 @@ int ed_g_transform(ed_eset *s, const ed_h *verts, int nv, const ed_m4 *M)
     for (v = 1; (int)v < n; v++)
         if (mk[v])
             ed_g_vmove(s, v, ed_m4_point(M, GV(v)->p));
+    /* a dimension between two of them: its line turns along */
+    for (i = 1; s->p[ED_GX].live > 0 && i < ED_GN(s, ED_GX); i++) {
+        x = ED_GXP(s, i);
+        if (!ed_g_alive(s, ED_GX, (ed_h)i) || x->v[0] == 0 ||
+            x->v[1] == 0 || (int)x->v[0] >= n || (int)x->v[1] >= n ||
+            !mk[x->v[0]] || !mk[x->v[1]])
+            continue;
+        ed_g_touch(s, ED_GX, (ed_h)i);
+        ED_GXP(s, i)->off = ed_m4_dir(M, x->off);
+    }
     for (i = 0; i < faces.n && ok; i++) {
         if (replane(s, faces.a[i], &pl))
             ed_g_fplane(s, faces.a[i], &pl);

@@ -14,7 +14,8 @@
 static const size_t ksize[ED_GKINDS] = {
     sizeof(ed_gvert), sizeof(ed_gedge), sizeof(ed_gcoed),
     sizeof(ed_gloop), sizeof(ed_gface), sizeof(ed_gcurve), sizeof(ed_ginst),
-    sizeof(ed_gguide), sizeof(ed_gdef), sizeof(ed_gdef), sizeof(ed_gmat)
+    sizeof(ed_gguide), sizeof(ed_gdef), sizeof(ed_gdef), sizeof(ed_gmat),
+    sizeof(ed_gdim)
 };
 
 static void *slot(const ed_gpool *p, ed_h h)
@@ -44,6 +45,8 @@ static ed_u32 img_fl(int kind, const void *img)
         return ((const ed_gdef *)img)->fl;
     case ED_GM:
         return ((const ed_gmat *)img)->fl;
+    case ED_GX:
+        return ((const ed_gdim *)img)->fl;
     }
     return ((const ed_gface *)img)->fl;
 }
@@ -519,8 +522,24 @@ ed_h ed_g_mkvert(ed_eset *s, ed_v3 p)
 
 void ed_g_kvert(ed_eset *s, ed_h v)
 {
+    ed_gdim *x;
+    int i, k;
+
     if (GV(v)->e != 0)
         ed_die("ed_g_kvert: vertex %u still has edges", (unsigned)v);
+    /* a dimension's end on it stays where the vertex was */
+    if (s->p[ED_GX].live > 0)
+        for (i = 1; i < ED_GN(s, ED_GX); i++) {
+            x = ED_GXP(s, i);
+            if (!(x->fl & ED_ALIVE) || (x->v[0] != v && x->v[1] != v))
+                continue;
+            ed_g_touch(s, ED_GX, (ed_h)i);
+            for (k = 0; k < 2; k++)
+                if (x->v[k] == v) {
+                    x->p[k] = GV(v)->p;
+                    x->v[k] = 0;
+                }
+        }
     pfree(s, ED_GV, v);
     s->grid.dirty = 1;
 }
@@ -877,6 +896,53 @@ void ed_g_setguide(ed_eset *s, ed_h g, ed_v3 p, ed_v3 d)
     ED_GGP(s, g)->p = p;
     if (!(ED_GGP(s, g)->fl & ED_D_POINT))
         ED_GGP(s, g)->d = ed_v3_norm(d);
+}
+
+static void put_dim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
+                    ed_v3 off)
+{
+    ed_gdim *d = ED_GXP(s, x);
+    int k;
+
+    /* (if, not ?: : IRIX 5's cc refuses ?: when one struct is const) */
+    for (k = 0; k < 2; k++) {
+        d->v[k] = v[k];
+        if (v[k] != 0)
+            d->p[k] = GV(v[k])->p;
+        else
+            d->p[k] = p[k];
+    }
+    d->off = off;
+}
+
+ed_h ed_g_mkdim(ed_eset *s, const ed_h *v, const ed_v3 *p, ed_v3 off)
+{
+    ed_h h = palloc(s, ED_GX);
+
+    put_dim(s, h, v, p, off);
+    ED_GXP(s, h)->fl = ED_ALIVE;
+    return h;
+}
+
+void ed_g_kdim(ed_eset *s, ed_h x)
+{
+    pfree(s, ED_GX, x);
+}
+
+void ed_g_setdim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
+                 ed_v3 off)
+{
+    ed_g_touch(s, ED_GX, x);
+    put_dim(s, x, v, p, off);
+}
+
+ed_v3 ed_g_dimend(const ed_eset *s, ed_h x, int i)
+{
+    const ed_gdim *d = ED_GXP(s, x);
+
+    if (d->v[i] != 0)
+        return ED_GVP(s, d->v[i])->p;
+    return d->p[i];
 }
 
 ed_h ed_g_defh(const ed_eset *s)

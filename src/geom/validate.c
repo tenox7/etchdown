@@ -795,6 +795,27 @@ static int check(ed_eset *s, const ed_jrnl *j, char *msg, int msz)
         if (alive(s, ED_GG, (ed_h)k) && !(ED_GGP(s, k)->fl & ED_D_POINT) &&
             fabs(ed_v3_len(ED_GGP(s, k)->d) - 1.0) > 1e-9)
             r = bad(&V, "guide %d: direction not unit", k);
+    /* dimensions: an end's vertex is alive, the numbers are numbers */
+    n = ED_GN(s, ED_GX);
+    for (k = 1; !r && k < n; k++) {
+        const ed_gdim *x = ED_GXP(s, k);
+        int i;
+
+        if (!alive(s, ED_GX, (ed_h)k))
+            continue;
+        for (i = 0; !r && i < 2; i++)
+            if (x->v[i] != 0 && ((int)x->v[i] >= ED_GN(s, ED_GV) ||
+                                 !alive(s, ED_GV, x->v[i])))
+                r = bad(&V, "dimension %d: an end on a dead vertex", k);
+            else if (x->p[i].x - x->p[i].x != 0.0 ||
+                     x->p[i].y - x->p[i].y != 0.0 ||
+                     x->p[i].z - x->p[i].z != 0.0)
+                r = bad(&V, "dimension %d: an end is not a point", k);
+        if (!r && (x->off.x - x->off.x != 0.0 ||
+                   x->off.y - x->off.y != 0.0 ||
+                   x->off.z - x->off.z != 0.0))
+            r = bad(&V, "dimension %d: the offset is not a vector", k);
+    }
     /* the set's own record: one at most, its name ends */
     n = ED_GN(s, ED_GD);
     for (nd = 0, k = 1; !r && k < n; k++)

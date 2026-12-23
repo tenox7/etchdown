@@ -9,7 +9,8 @@
 #include "view/camera.h"
 #include "geom/brep.h"
 
-enum { ED_HIT_NONE, ED_HIT_EDGE, ED_HIT_FACE, ED_HIT_INST, ED_HIT_GUIDE };
+enum { ED_HIT_NONE, ED_HIT_EDGE, ED_HIT_FACE, ED_HIT_INST, ED_HIT_GUIDE,
+       ED_HIT_DIM };
 
 typedef struct {
     int    kind;        /* ED_HIT_* */
@@ -42,6 +43,11 @@ int  ed_pick_surface(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
 /* A guide line or point of s within the aperture (the nearest). */
 int  ed_pick_guide(const ed_camera *c, ed_eset *s, double sx, double sy,
                    double ap, ed_hit *h);
+
+/* A dimension of s within the aperture: its line or one of its two
+   extension lines (the nearest).  Not one of ed_pick_any()'s. */
+int  ed_pick_dim(const ed_camera *c, ed_eset *s, double sx, double sy,
+                 double ap, ed_hit *h);
 
 /* Loose geometry or a group, whichever is in front (edges first, then
    guides). */

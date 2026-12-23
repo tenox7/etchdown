@@ -24,7 +24,7 @@
 typedef ed_u32 ed_h;
 
 enum { ED_GV, ED_GE, ED_GC, ED_GL, ED_GF, ED_GU, ED_GI, ED_GG, ED_GD,
-       ED_GT, ED_GM, ED_GKINDS };
+       ED_GT, ED_GM, ED_GX, ED_GKINDS };
 
 #define ED_G_TOL    0.001       /* default merge tolerance, mm (ARCH 4.4) */
 
@@ -117,6 +117,18 @@ typedef struct {
     ed_u32 fl;
 } ed_gguide;
 
+/* A dimension (UX_SPEC 8): the distance between two points, shown on a
+   line beside them.  An end is the vertex v[i], and moves with it, or
+   with v[i] 0 the point p[i]; when its vertex goes, the end stays where
+   it was (ed_g_kvert).  off: from the ends to the dimension line (what
+   of it lies across the two ends counts).  Not part of the solid. */
+typedef struct {
+    ed_v3  p[2];
+    ed_v3  off;
+    ed_h   v[2];
+    ed_u32 fl;
+} ed_gdim;
+
 /* A set's own record (ARCHITECTURE 4.5), at most one alive: the name
    of a component's definition.  A set without it is a group's. */
 #define ED_DEF_COMP 0x0002u     /* a component: its copies share the set */
@@ -151,6 +163,7 @@ typedef union {
     ed_gguide g;
     ed_gdef d;
     ed_gmat m;
+    ed_gdim x;
 } ed_gimg;
 
 typedef struct {
@@ -209,6 +222,7 @@ typedef struct ed_eset {
 #define ED_GDP(s, h) (((ed_gdef *)(s)->p[ED_GD].a) + (h))
 #define ED_GTP(s, h) (((ed_gdef *)(s)->p[ED_GT].a) + (h))
 #define ED_GMP(s, h) (((ed_gmat *)(s)->p[ED_GM].a) + (h))
+#define ED_GXP(s, h) (((ed_gdim *)(s)->p[ED_GX].a) + (h))
 #define ED_GN(s, k)  ((s)->p[k].n)      /* handles run 1 .. ED_GN - 1 */
 
 /* ---- sets ---------------------------------------------------------- */
@@ -285,6 +299,13 @@ void ed_g_instm(const ed_eset *s, ed_h i, ed_m4 *M);
 ed_h ed_g_mkguide(ed_eset *s, ed_v3 p, ed_v3 d, ed_u32 fl);
 void ed_g_kguide(ed_eset *s, ed_h g);
 void ed_g_setguide(ed_eset *s, ed_h g, ed_v3 p, ed_v3 d);
+/* dimensions: the ends as in ed_gdim (v[i] a live vertex or 0) */
+ed_h ed_g_mkdim(ed_eset *s, const ed_h *v, const ed_v3 *p, ed_v3 off);
+void ed_g_kdim(ed_eset *s, ed_h x);
+void ed_g_setdim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
+                 ed_v3 off);
+/* where end i of dimension x is now */
+ed_v3 ed_g_dimend(const ed_eset *s, ed_h x, int i);
 /* the set's own record: make or change it (name cut to fit), or NULL /
    0 if it has none */
 void ed_g_setdef(ed_eset *s, const char *name, ed_u32 fl);

@@ -1,0 +1,143 @@
+# Dimensions: the Dimension tool on an edge and on two points, a typed
+# offset, the picture, select and erase, dimensions that follow the
+# model, one whose edge goes, save and open.
+size 800 600
+view iso
+tool rect
+click @0,0,0
+type 120,80
+tool push
+click @60,40,0
+type 50
+expect counts 8 12 6
+extents
+zoom 1.8
+tool dimension
+expect hint dim0
+# an edge: its two ends at once; then where the line goes
+click @40,0,0
+expect hint dim2
+expect vcb 120.0mm
+move @60,-30,0
+type 30
+expect hint dim0
+expect dims 1
+expect valid
+# two points, the line 20 mm off them
+click @120,0,0
+expect hint dim1
+click @120,0,50
+expect hint dim2
+expect vcb 50.0mm
+move @150,0,25
+type 20
+expect dims 2
+# another edge
+click @0,50,0
+expect hint dim2
+expect vcb 80.0mm
+move @-30,40,0
+type 30
+expect dims 3
+expect valid
+# Esc gives up a dimension that is begun
+click @0,0,0
+expect hint dim1
+esc
+expect hint dim0
+expect dims 3
+# the picture: the line from end to end, an extension line, the line
+# of the second one
+tool select
+move 5,5
+style shaded
+shot etddim1.ppm
+expect stroke @4,-30,0 @116,-30,0 #000000
+expect stroke @120,-8,0 @120,-30,0 #000000
+expect stroke @140,0,4 @140,0,46 #000000
+# ... in the other styles and from the top, in parallel projection
+style hidden
+shot etddim1.ppm
+expect stroke @4,-30,0 @116,-30,0 #000000
+style wire
+shot etddim1.ppm
+expect stroke @4,-30,0 @116,-30,0 #000000
+view top
+ortho 1
+extents
+zoom 1.8
+shot etddim1.ppm
+expect stroke @4,-30,0 @116,-30,0 #000000
+ortho 0
+view iso
+extents
+zoom 1.8
+# select one by its line: Entity Info has its length
+click @60,-30,0
+expect sel 1
+expect info Dimension
+expect info Length: 120.0mm
+click @-30,40,0
+expect sel 1
+expect info Length: 80.0mm
+# the front of the box comes out by 30: the dimensions are on its
+# vertices, so one grows and one goes along
+select none
+tool push
+click @60,0,25
+type 30
+expect counts 8 12 6
+expect valid
+tool select
+click @-30,25,0
+expect sel 1
+expect info Length: 110.0mm
+click @60,-60,0
+expect sel 1
+expect info Length: 120.0mm
+# erase it, and back
+erase
+expect dims 2
+undo
+expect dims 3
+undo
+expect dims 3
+select none
+click @-30,40,0
+expect info Length: 80.0mm
+select none
+# a line of its own with a dimension; the line goes, the dimension
+# stays where it was
+tool line
+click @200,0,0
+move @260,0,0
+type 60
+esc
+tool dimension
+click @220,0,0
+click @230,-20,0
+expect dims 4
+tool select
+click @220,0,0
+expect sel 1
+erase
+expect counts 8 12 6
+expect dims 4
+expect valid
+click @230,-20,0
+expect sel 1
+expect info Length: 60.0mm
+select none
+# save and open
+save etddim.etd
+new
+expect dims 0
+open etddim.etd
+expect dims 4
+expect counts 8 12 6
+expect valid
+tool select
+click @60,-30,0
+expect info Length: 120.0mm
+remove etddim.etd
+remove etddim1.ppm

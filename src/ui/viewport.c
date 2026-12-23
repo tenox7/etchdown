@@ -433,6 +433,7 @@ static int render(ed_viewport *vp, int lod, int interruptible)
     vp->late = 0;
     ed_cam_update(&vp->cam, vp->w, vp->h);
     ed_ms_profile(&vp->ms, &vp->cam);
+    ed_ms_dims(&vp->ms, &vp->cam);
     t1 = ed_time_ms();
     /* navigation LOD: boxes for complex parts in Wireframe; with faces
        drawn, Wireframe (View > Face Style > Wireframe While Moving), else
@@ -812,7 +813,8 @@ void ed_vp_tool(ed_viewport *vp, const ed_tool *t)
         k = 4;
     else if (t == &ed_tool_rotate)
         k = 3;
-    else if (t == &ed_tool_tape || t == &ed_tool_protractor)
+    else if (t == &ed_tool_tape || t == &ed_tool_protractor ||
+             t == &ed_tool_dim)
         k = 7;
     else if (t == &ed_tool_offset)
         k = 6;
@@ -1749,9 +1751,14 @@ static void context(ed_viewport *vp, XButtonEvent *be)
 
     ed_vp_cancel(vp);
     tool_ctx(vp);
-    if (ed_pick_any(vp->tc.cam, m->as, m->sets, m->nsets, (double)be->x,
-                    (double)be->y, APERTURE,
-                    vp->app->show_hidden ? ED_PICK_HIDDEN : 0, &h)) {
+    if (ed_pick_dim(vp->tc.cam, m->as, (double)be->x, (double)be->y,
+                    APERTURE, &h)) {
+        if (!ed_md_sel(m, ED_SK_DIM, h.h))
+            ed_md_sel_set(m, ED_SK_DIM, h.h, ED_SEL_SET);
+    } else if (ed_pick_any(vp->tc.cam, m->as, m->sets, m->nsets,
+                           (double)be->x, (double)be->y, APERTURE,
+                           vp->app->show_hidden ? ED_PICK_HIDDEN : 0,
+                           &h)) {
         k = h.kind == ED_HIT_EDGE ? ED_SK_EDGE : h.kind == ED_HIT_FACE ?
             ED_SK_FACE : h.kind == ED_HIT_GUIDE ? ED_SK_GUIDE : ED_SK_INST;
         if (!ed_md_sel(m, k, h.h))

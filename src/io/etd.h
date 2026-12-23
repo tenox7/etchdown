@@ -18,6 +18,8 @@
  *                                  vertex ids (outer counterclockwise
  *                                  about n); "mat k" may follow d
  *   g line px py pz dx dy dz       guide line; "g point px py pz"
+ *   dim v 1 p x y z off ox oy oz   dimension: each end a vertex id or a
+ *                                  point, then the offset of its line
  *   i set 1 m00 .. m23 hidden      instance of set 1: 3 x 4 transform
  *   end
  *

@@ -21,6 +21,7 @@
 #include "ui/icons/polygon.xpm"
 #include "ui/icons/previous.xpm"
 #include "ui/icons/protract.xpm"
+#include "ui/icons/dimens.xpm"
 #include "ui/icons/pushpull.xpm"
 #include "ui/icons/rect.xpm"
 #include "ui/icons/right.xpm"
@@ -63,6 +64,7 @@ static const entry icons[] = {
     { "offset", offset_xpm }, { "move", move_xpm },
     { "rotate", rotate_xpm }, { "scale", scale_xpm },
     { "tape", tape_xpm }, { "protractor", protract_xpm },
+    { "dimension", dimens_xpm },
     { "makeGroup", group_xpm }, { "orbit", orbit_xpm },
     { "pan", pan_xpm }, { "zoom", zoom_xpm },
     { "zoomWindow", zoomwin_xpm }, { "zoomExtents", zoomext_xpm },

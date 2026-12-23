@@ -39,7 +39,7 @@ const char *const ed_menu_layout[] = {
     "rotate",
     "scale", "offset", "followMe", ">solidTools", "outerShell",
     "solidIntersect", "solidUnion", "solidSubtract", "solidTrim",
-    "solidSplit", "<", "-", "tape", "protractor", "-",
+    "solidSplit", "<", "-", "tape", "protractor", "dimension", "-",
     "orbit", "pan",
     "zoom", "-", "dropToBed", "centerOnBed", "printCheck", NULL,
     "window", "entityInfo", "materials", "outliner", "components",
@@ -70,7 +70,8 @@ const char *const ed_tb_layout[] = {
 const char *const ed_palette_layout[] = {
     "select", "makeGroup", "eraser", "paintBucket", "line", "arc", "rectangle",
     "circle", "polygon", "offset", "move", "pushpull", "rotate", "scale",
-    "tape", "protractor", "orbit", "pan", "zoom", "zoomWindow",
+    "tape", "protractor", "dimension", "orbit", "pan", "zoom",
+    "zoomWindow",
     "zoomExtents", "previous", NULL
 };
 
@@ -92,7 +93,7 @@ static const ed_tool *const tools[] = {
     &ed_tool_rotate, &ed_tool_tape, &ed_tool_scale, &ed_tool_protractor,
     &ed_tool_offset, &ed_tool_follow, &ed_tool_shell, &ed_tool_intersect,
     &ed_tool_union, &ed_tool_subtract, &ed_tool_trim, &ed_tool_split,
-    &ed_tool_bucket
+    &ed_tool_bucket, &ed_tool_dim
 };
 
 #define APP(ctx) ((ed_app *)(ctx))
@@ -703,6 +704,7 @@ static const ed_cmd table[] = {
     { "tape", RADI, 13, c_tool, NULL, k_tool },
     { "scale", RADI, 14, c_tool, NULL, k_tool },
     { "protractor", RADI, 15, c_tool, NULL, k_tool },
+    { "dimension", RADI, 25, c_tool, NULL, k_tool },
     { "offset", RADI, 16, c_tool, NULL, k_tool },
     { "followMe", RADI, 17, c_tool, NULL, k_tool },
     { "outerShell", RADI, 18, c_tool, NULL, k_tool },

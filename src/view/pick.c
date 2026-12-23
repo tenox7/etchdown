@@ -2,6 +2,7 @@
 #include <math.h>
 #include "port/ed_port.h"
 #include "view/pick.h"
+#include "view/dimline.h"
 
 static int visible(const ed_gedge *e, int flags)
 {
@@ -437,6 +438,52 @@ int ed_pick_guide(const ed_camera *c, ed_eset *s, double sx, double sy,
             h->kind = ED_HIT_GUIDE;
             h->h = (ed_h)i;
             h->p = g->p;
+            h->t = 0.0;
+            found = 1;
+        }
+    }
+    return found;
+}
+
+/* the distance in pixels from (sx, sy) to the segment a - b as c shows
+   it; a big number if it shows none of it */
+static double seg_dist(const ed_camera *c, ed_v3 a, ed_v3 b, double sx,
+                       double sy)
+{
+    double q[4], dx, dy, l2, t;
+
+    if (!ed_cam_segment(c, a, b, q))
+        return 1e30;
+    dx = q[2] - q[0];
+    dy = q[3] - q[1];
+    l2 = dx * dx + dy * dy;
+    t = l2 > 0.0 ? ((sx - q[0]) * dx + (sy - q[1]) * dy) / l2 : 0.0;
+    t = t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t;
+    return hypot(q[0] + t * dx - sx, q[1] + t * dy - sy);
+}
+
+int ed_pick_dim(const ed_camera *c, ed_eset *s, double sx, double sy,
+                double ap, ed_hit *h)
+{
+    ed_v3 a, b, a1, b1;
+    double dd, best = ap;
+    int i, found = 0;
+
+    for (i = 1; i < ED_GN(s, ED_GX); i++) {
+        if (!ed_g_alive(s, ED_GX, (ed_h)i))
+            continue;
+        a = ed_g_dimend(s, (ed_h)i, 0);
+        b = ed_g_dimend(s, (ed_h)i, 1);
+        if (!ed_dm_place(a, b, ED_GXP(s, i)->off, &a1, &b1))
+            continue;
+        dd = seg_dist(c, a1, b1, sx, sy);
+        dd = ED_MIN(dd, seg_dist(c, a, a1, sx, sy));
+        dd = ED_MIN(dd, seg_dist(c, b, b1, sx, sy));
+        if (dd <= best) {
+            best = dd;
+            h->kind = ED_HIT_DIM;
+            h->h = (ed_h)i;
+            h->p = ed_v3_lerp(a1, b1, 0.5);
             h->t = 0.0;
             found = 1;
         }

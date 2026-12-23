@@ -1,0 +1,33 @@
+/* XPM */
+/* EtchDown icon "dimension": original art, made by tools/mkicons.py */
+static const char *const dimens_xpm[] = {
+"24 24 4 1",
+"  c None",
+"c c #A8C8E8",
+"k c #000000",
+"r c #CC0000",
+"                        ",
+"                        ",
+"                        ",
+"   k                k   ",
+"   k   r        r   k   ",
+"   k  r          r  k   ",
+"   k r            r k   ",
+"   krrrrrrrrrrrrrrrrk   ",
+"   k r            r k   ",
+"   k  r          r  k   ",
+"   k   r        r   k   ",
+"   k                k   ",
+"   k                k   ",
+"                        ",
+"                        ",
+"   kkkkkkkkkkkkkkkkkk   ",
+"   kcccccccccccccccck   ",
+"   kcccccccccccccccck   ",
+"   kcccccccccccccccck   ",
+"   kcccccccccccccccck   ",
+"   kkkkkkkkkkkkkkkkkk   ",
+"                        ",
+"                        ",
+"                        "
+};

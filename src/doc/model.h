@@ -20,7 +20,8 @@ enum { ED_UNIT_MM, ED_UNIT_CM, ED_UNIT_M, ED_UNIT_IN, ED_UNIT_FT };
 enum { ED_SEL_SET, ED_SEL_ADD, ED_SEL_TOGGLE, ED_SEL_DEL };
 
 /* selection kinds */
-enum { ED_SK_EDGE, ED_SK_FACE, ED_SK_INST, ED_SK_GUIDE, ED_SK_COUNT };
+enum { ED_SK_EDGE, ED_SK_FACE, ED_SK_INST, ED_SK_GUIDE, ED_SK_DIM,
+       ED_SK_COUNT };
 
 /* what changed, for observers */
 #define ED_MD_GEOM 0x1
@@ -98,12 +99,17 @@ int  ed_md_copy(ed_model *m, const char *name, const ed_h *edges, int ne,
                 const ed_h *faces, int nf, const ed_m4 *M, const ed_gopt *o);
 int  ed_md_erase(ed_model *m, const ed_h *edges, int n);
 int  ed_md_erase_sel(ed_model *m);     /* selected edges, faces, groups,
-                                          guides */
+                                          guides, dimensions */
 /* the selected faces turn over (front and back swap) */
 int  ed_md_reverse_sel(ed_model *m);
 /* guides (construction lines and points) in the active set */
 int  ed_md_guide(ed_model *m, ed_v3 p, ed_v3 d, int point);
 int  ed_md_del_guides(ed_model *m);    /* all of them */
+/* A dimension in the active set (UX_SPEC 8): between a and b, each on
+   the vertex va, vb if that is not 0; its line lies off from them.
+   ED_G_SHORT: a and b are one point. */
+int  ed_md_dimension(ed_model *m, ed_v3 a, ed_h va, ed_v3 b, ed_h vb,
+                     ed_v3 off);
 /* set and clear edge flags (ED_E_*): hide, soften, unsoften */
 int  ed_md_eflags(ed_model *m, const char *name, const ed_h *edges, int n,
                   ed_u32 set, ed_u32 clr);

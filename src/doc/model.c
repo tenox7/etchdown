@@ -17,7 +17,7 @@ static void rollback(ed_model *m);
 static int skind(int kind)
 {
     return kind == ED_SK_EDGE ? ED_GE : kind == ED_SK_FACE ? ED_GF :
-           kind == ED_SK_INST ? ED_GI : ED_GG;
+           kind == ED_SK_INST ? ED_GI : kind == ED_SK_DIM ? ED_GX : ED_GG;
 }
 
 static long gens;               /* models made: each its own number */
@@ -398,6 +398,10 @@ static int erase_sel(ed_model *m, const char *name)
     for (i = 0; i < l.n; i++)
         ed_g_kguide(m->as, l.a[i]);
     l.n = 0;
+    sel_list(m, ED_SK_DIM, &l);
+    for (i = 0; i < l.n; i++)
+        ed_g_kdim(m->as, l.a[i]);
+    l.n = 0;
     sel_list(m, ED_SK_EDGE, &l);
     ed_g_erase(m->as, l.a, l.n, NULL);
     ed_hv_free(&l);
@@ -625,6 +629,30 @@ int ed_md_guide(ed_model *m, ed_v3 p, ed_v3 d, int point)
         return ED_G_SHORT;
     ed_md_begin(m, point ? "Guide Point" : "Guide");
     ed_g_mkguide(m->as, p, d, point ? ED_D_POINT : 0);
+    return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
+}
+
+int ed_md_dimension(ed_model *m, ed_v3 a, ed_h va, ed_v3 b, ed_h vb,
+                    ed_v3 off)
+{
+    ed_h v[2];
+    ed_v3 p[2];
+
+    v[0] = va;
+    v[1] = vb;
+    p[0] = a;
+    p[1] = b;
+    if ((va != 0 && !ed_g_alive(m->as, ED_GV, va)) ||
+        (vb != 0 && !ed_g_alive(m->as, ED_GV, vb)))
+        return ED_G_FAIL;
+    if (va != 0)
+        p[0] = ed_g_pos(m->as, va);
+    if (vb != 0)
+        p[1] = ed_g_pos(m->as, vb);
+    if ((va != 0 && va == vb) || ed_v3_dist(p[0], p[1]) < m->as->tol)
+        return ED_G_SHORT;
+    ed_md_begin(m, "Dimension");
+    ed_g_mkdim(m->as, v, p, off);
     return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
 }
 

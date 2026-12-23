@@ -119,6 +119,7 @@ static void write_set(ed_model *m, int k, int id, const int *fid,
     ed_gface *f;
     ed_gcurve *u;
     ed_gguide *g;
+    ed_gdim *x;
     ed_ginst *in;
     int i, j, l, p, n;
 
@@ -208,6 +209,24 @@ static void write_set(ed_model *m, int k, int id, const int *fid,
             v3(b, g->p);
             v3(b, g->d);
         }
+        ed_sb_add(b, "\n");
+    }
+    /* dimensions: each end "v" and a vertex, or "p" and a point; then
+       the offset */
+    for (i = 1; i < ED_GN(s, ED_GX); i++) {
+        if (!ed_g_alive(s, ED_GX, (ed_h)i))
+            continue;
+        x = ED_GXP(s, i);
+        ed_sb_add(b, "dim");
+        for (j = 0; j < 2; j++)
+            if (x->v[j] != 0 && vid[x->v[j]] != 0) {
+                ed_sb_printf(b, " v %lu", (unsigned long)vid[x->v[j]]);
+            } else {
+                ed_sb_add(b, " p");
+                v3(b, ed_g_dimend(s, (ed_h)i, j));
+            }
+        ed_sb_add(b, " off");
+        v3(b, x->off);
         ed_sb_add(b, "\n");
     }
     for (i = 1; i < ED_GN(s, ED_GI); i++) {
@@ -555,6 +574,37 @@ static int r_face(rd *R)
     return 1;
 }
 
+/* dim (v ID | p X Y Z) (v ID | p X Y Z) off X Y Z */
+static int r_dim(rd *R)
+{
+    ed_eset *s = cur_set(R);
+    ed_h v[2];
+    ed_v3 p[2], off;
+    int i, k;
+
+    for (i = 1, k = 0; k < 2; k++) {
+        v[k] = 0;
+        p[k] = ed_v3_make(0.0, 0.0, 0.0);
+        if (i < R->nt && strcmp(R->t[i], "v") == 0) {
+            if (!vref(R, i + 1, &v[k]))
+                return 0;
+            i += 2;
+        } else if (i < R->nt && strcmp(R->t[i], "p") == 0) {
+            if (!get_v3(R, i + 1, &p[k]))
+                return 0;
+            i += 4;
+        } else {
+            return fail(R, "a dimension's end is \"v\" or \"p\"", NULL);
+        }
+    }
+    if (i >= R->nt || strcmp(R->t[i], "off") != 0)
+        return fail(R, "a dimension without its offset", NULL);
+    if (!get_v3(R, i + 1, &off))
+        return 0;
+    ed_g_mkdim(s, v, p, off);
+    return 1;
+}
+
 static int r_guide(rd *R)
 {
     ed_v3 p, d;
@@ -888,6 +938,8 @@ static int parse(ed_model *m, const char *text, size_t len, ed_etdinfo *inf)
             ok = r_curve(&R);
         } else if (strcmp(w, "g") == 0) {
             ok = r_guide(&R);
+        } else if (strcmp(w, "dim") == 0) {
+            ok = r_dim(&R);
         } else if (strcmp(w, "i") == 0) {
             ok = r_inst(&R);
         } else if (strcmp(w, "set") == 0) {

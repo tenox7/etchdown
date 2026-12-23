@@ -214,6 +214,36 @@ void ed_g_dump(ed_eset *s, ed_sbuf *b)
         ed_free(lines[i]);
     }
     ed_free(lines);
+    /* dimensions: "x" then each end, "v" on a vertex or "p" a point,
+       and the offset */
+    n = ED_GN(s, ED_GX);
+    lines = (char **)ed_malloc((size_t)(n + 1) * sizeof(char *));
+    for (k = 0, i = 1; i < n; i++) {
+        const ed_gdim *x = ED_GXP(s, i);
+        ed_v3 p0, p1;
+
+        if (!ed_g_alive(s, ED_GX, (ed_h)i))
+            continue;
+        p0 = ed_g_dimend(s, (ed_h)i, 0);
+        p1 = ed_g_dimend(s, (ed_h)i, 1);
+        ed_sb_init(&t);
+        ed_sb_printf(&t, "%c %.6f %.6f %.6f %c %.6f %.6f %.6f "
+                     "o %.6f %.6f %.6f", x->v[0] != 0 ? 'v' : 'p',
+                     clean(p0.x), clean(p0.y), clean(p0.z),
+                     x->v[1] != 0 ? 'v' : 'p', clean(p1.x), clean(p1.y),
+                     clean(p1.z), clean(x->off.x), clean(x->off.y),
+                     clean(x->off.z));
+        lines[k++] = ed_strdup(t.s);
+        ed_sb_free(&t);
+    }
+    qsort(lines, (size_t)k, sizeof(char *), scmp);
+    if (k > 0)
+        ed_sb_printf(b, "x %d\n", k);
+    for (i = 0; i < k; i++) {
+        ed_sb_printf(b, "%s\n", lines[i]);
+        ed_free(lines[i]);
+    }
+    ed_free(lines);
     /* the set's own record */
     if (ed_g_def(s) != NULL)
         ed_sb_printf(b, "d %s \"%s\"\n", (ed_g_def(s)->fl & ED_DEF_COMP) ?

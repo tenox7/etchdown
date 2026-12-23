@@ -42,7 +42,8 @@ enum {
     ED_HINT_OFFSET1, ED_HINT_PASTE, ED_HINT_PUSHLIM, ED_HINT_FOLLOW0,
     ED_HINT_FOLLOW1, ED_HINT_SOLID0, ED_HINT_SOLID1, ED_HINT_CUT0,
     ED_HINT_CUT1, ED_HINT_NOTSOLID, ED_HINT_SOLIDEMPTY, ED_HINT_SOLIDFAIL,
-    ED_HINT_NOCUT, ED_HINT_PAINT, ED_HINT_COUNT
+    ED_HINT_NOCUT, ED_HINT_PAINT, ED_HINT_DIM0, ED_HINT_DIM1,
+    ED_HINT_DIM2, ED_HINT_COUNT
 };
 
 /* questions a tool asks (UX_SPEC 7.2): strings in app.c */
@@ -112,7 +113,7 @@ extern const ed_tool ed_tool_rect, ed_tool_circle, ed_tool_polygon;
 extern const ed_tool ed_tool_arc, ed_tool_pushpull;
 extern const ed_tool ed_tool_move, ed_tool_rotate, ed_tool_tape;
 extern const ed_tool ed_tool_scale, ed_tool_protractor, ed_tool_offset;
-extern const ed_tool ed_tool_follow;
+extern const ed_tool ed_tool_follow, ed_tool_dim;
 /* the Solid Tools (solidtl.c) */
 extern const ed_tool ed_tool_union, ed_tool_intersect, ed_tool_subtract;
 extern const ed_tool ed_tool_trim, ed_tool_split, ed_tool_shell;
@@ -156,7 +157,7 @@ enum {
     ED_IW_GUIDE, ED_IW_GPOINT, ED_IW_GUIDES, ED_IW_POS, ED_IW_SOLID,
     ED_IW_VOLUME, ED_IW_MASS, ED_IW_COMP, ED_IW_SOLIDC, ED_IW_DEF,
     ED_IW_INMODEL, ED_IW_TAG, ED_IW_MATERIAL, ED_IW_FRONT, ED_IW_BACK,
-    ED_IW_DEFMAT, ED_IW_COUNT
+    ED_IW_DEFMAT, ED_IW_DIM, ED_IW_DIMS, ED_IW_COUNT
 };
 void ed_info_text(ed_model *m, const char *const *words, ed_sbuf *out);
 /* a volume in the model's units: "8000.0 mm3" (with a superscript) */

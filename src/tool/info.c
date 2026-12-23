@@ -18,7 +18,8 @@ static const char *const deflt[ED_IW_COUNT] = {
     "Hidden", "entities", "edges", "faces", "Center", "Group", "groups",
     "Guide", "Guide Point", "guides", "Position", "Solid Group", "Volume",
     "Mass", "Component", "Solid Component", "Definition", "In model",
-    "Tag", "Material", "Front", "Back", "Default"
+    "Tag", "Material", "Front", "Back", "Default", "Dimension",
+    "dimensions"
 };
 
 
@@ -155,8 +156,8 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
     ed_eset *s = m->as;
     ed_box bb;
     ed_h one = 0, l, c0, c;
-    int i, k, ne = 0, nf = 0, ni = 0, ng = 0;
-    ed_h g = 0, gi = 0;
+    int i, k, ne = 0, nf = 0, ni = 0, ng = 0, nx = 0;
+    ed_h g = 0, gi = 0, x = 0;
     double a = 0.0;
     ed_sreport r;
     ed_v3 cn[8];
@@ -202,13 +203,36 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
             ng++;
             g = (ed_h)i;
         }
-    if (ne + nf + ni + ng == 0) {
+    for (i = 1; i < ED_GN(s, ED_GX) && i < m->selcap[ED_SK_DIM]; i++)
+        if (ed_md_sel(m, ED_SK_DIM, (ed_h)i)) {
+            nx++;
+            x = (ed_h)i;
+        }
+    if (ne + nf + ni + ng + nx == 0) {
         ed_sb_add(b, word(w, ED_IW_NONE));
+        return;
+    }
+    if (ne + nf + ni + ng == 0) {
+        /* dimensions only: one's length */
+        if (nx > 1) {
+            ed_sb_printf(b, "%d %s\n", nx, word(w, ED_IW_DIMS));
+        } else {
+            ed_sb_printf(b, "%s\n%s: ", word(w, ED_IW_DIM),
+                         word(w, ED_IW_LENGTH));
+            len(m, b, ed_v3_dist(ed_m4_point(&m->axf,
+                                             ed_g_dimend(s, x, 0)),
+                                 ed_m4_point(&m->axf,
+                                             ed_g_dimend(s, x, 1))));
+            ed_sb_add(b, "\n");
+        }
         return;
     }
     if (ne + nf + ni == 0) {
         /* guides only: no size (a guide line never ends) */
-        if (ng > 1) {
+        if (nx > 0) {
+            ed_sb_printf(b, "%d %s, %d %s\n", ng, word(w, ED_IW_GUIDES),
+                         nx, word(w, ED_IW_DIMS));
+        } else if (ng > 1) {
             ed_sb_printf(b, "%d %s\n", ng, word(w, ED_IW_GUIDES));
         } else if (ED_GGP(s, g)->fl & ED_D_POINT) {
             ed_v3 p;
@@ -227,7 +251,7 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
         }
         return;
     }
-    if (ni == 1 && ne + nf + ng == 0) {
+    if (ni == 1 && ne + nf + ng + nx == 0) {
         /* one group: its size along its own axes; a solid's volume; a
            component's name and how many there are */
         int def = (int)ED_GIP(s, gi)->def;
@@ -271,11 +295,11 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
         ed_sd_free(&r);
         return;
     }
-    if (ne == 1 && nf == 0 && ni == 0 && ng == 0) {
+    if (ne == 1 && nf == 0 && ni == 0 && ng == 0 && nx == 0) {
         edge(m, w, b, one);
         return;
     }
-    if (nf == 1 && ne == 0 && ni == 0 && ng == 0) {
+    if (nf == 1 && ne == 0 && ni == 0 && ng == 0 && nx == 0) {
         ed_sb_printf(b, "%s\n%s: ", word(w, ED_IW_FACE),
                      word(w, ED_IW_AREA));
         area(m, b, a);
@@ -284,13 +308,15 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
                      word(w, ED_IW_BACK),
                      mname(m, w, ED_FM_BACK(ED_GFP(s, one)->mat)));
     } else {
-        ed_sb_printf(b, "%d %s: %d %s, %d %s", ne + nf + ni + ng,
+        ed_sb_printf(b, "%d %s: %d %s, %d %s", ne + nf + ni + ng + nx,
                      word(w, ED_IW_ENTITIES), ne, word(w, ED_IW_EDGES), nf,
                      word(w, ED_IW_FACES));
         if (ni > 0)
             ed_sb_printf(b, ", %d %s", ni, word(w, ED_IW_GROUPS));
         if (ng > 0)
             ed_sb_printf(b, ", %d %s", ng, word(w, ED_IW_GUIDES));
+        if (nx > 0)
+            ed_sb_printf(b, ", %d %s", nx, word(w, ED_IW_DIMS));
         ed_sb_add(b, "\n");
         if (nf > 0) {
             ed_sb_printf(b, "%s: ", word(w, ED_IW_AREA));

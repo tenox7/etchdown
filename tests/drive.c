@@ -16,6 +16,7 @@
  *   tool NAME          select line eraser rect circle polygon arc push
  *                      move rotate tape scale protractor offset follow
  *                      union intersect subtract trim split shell bucket
+ *                      dimension
  *   move POS [MODS]    the pointer moves
  *   click POS [MODS] | dclick, tclick (double, triple) | press POS |
  *   release POS
@@ -65,6 +66,7 @@
  *   expect notip TEXT  no tooltip with that text
  *   expect hint NAME | expect valid | expect refused 0|1
  *   expect sel N | expect groups N | expect info TEXT
+ *   expect dims N      dimensions in the context
  *   expect row N [*]TEXT   the Outliner's row N (* : the current one)
  *   expect solid yes|no   what the Solid Check says
  *   expect issues TEXT    its list as "hole 4, stray 2" ("none")
@@ -141,7 +143,7 @@ static const char *const hint_nm[ED_HINT_COUNT] = {
     "move1", "rot0", "rot1", "rot2", "tape0", "tape1", "scale0", "scale1",
     "prot0", "prot1", "prot2", "offset0", "offset1", "paste", "pushlim",
     "follow0", "follow1", "solid0", "solid1", "cut0", "cut1", "notsolid",
-    "solidempty", "solidfail", "nocut", "paint"
+    "solidempty", "solidfail", "nocut", "paint", "dim0", "dim1", "dim2"
 };
 static const char *const label_nm[ED_VL_COUNT] = {
     "Measurements", "Length", "Dimensions", "Radius", "Sides", "Bulge",
@@ -174,7 +176,7 @@ static const struct {
     { "union", &ed_tool_union }, { "intersect", &ed_tool_intersect },
     { "subtract", &ed_tool_subtract }, { "trim", &ed_tool_trim },
     { "split", &ed_tool_split }, { "shell", &ed_tool_shell },
-    { "bucket", &ed_tool_bucket },
+    { "bucket", &ed_tool_bucket }, { "dimension", &ed_tool_dim },
     { NULL, NULL }
 };
 
@@ -351,6 +353,7 @@ static void bench(int n)
         ed_cam_orbit(&CAM, 3.0 * 3.14159265358979 / 180.0, 0.0);
         ed_cam_update(&CAM, W, H);
         ed_ms_profile(&MS, &CAM);
+        ed_ms_dims(&MS, &CAM);
         ed_scn_build(&SCN, &CAM, &ST, 0, &bg);
         BE->style = STYLE;
         BE->xray = XRAY;
@@ -398,6 +401,7 @@ static void shot(const char *path)
     ed_ms_attach(&MS, &SCN, HIDDEN);
     ed_cam_update(&CAM, W, H);
     ed_ms_profile(&MS, &CAM);
+    ed_ms_dims(&MS, &CAM);
     ed_scn_build(&SCN, &CAM, &ST, 0, &bg);
     BE->style = STYLE;
     BE->xray = XRAY;
@@ -1200,6 +1204,11 @@ static int run(char *line)
             ed_snprintf(msg, sizeof msg, "%d", k);
             if (k != atoi(tok[2]))
                 fail("groups are %s, not %s", msg, tok[2]);
+        } else if (strcmp(tok[1], "dims") == 0 && n == 3) {
+            k = ed_g_count(M.as, ED_GX);
+            ed_snprintf(msg, sizeof msg, "%d", k);
+            if (k != atoi(tok[2]))
+                fail("dimensions are %s, not %s", msg, tok[2]);
         } else if (strcmp(tok[1], "oriented") == 0) {
             k = misoriented();
             ed_snprintf(msg, sizeof msg, "%d", k);
@@ -1318,8 +1327,10 @@ static int run(char *line)
             /* a step along the longer side at a time: one of the three
                pixels across the line there */
             for (j = 0; j <= steps; j++) {
-                i = steps > 0 ? xx + (x1 - xx) * j / steps : xx;
-                k = steps > 0 ? yy + (y1 - yy) * j / steps : yy;
+                i = steps > 0 ? xx + (int)floor((x1 - xx) * (double)j /
+                                                steps + 0.5) : xx;
+                k = steps > 0 ? yy + (int)floor((y1 - yy) * (double)j /
+                                                steps + 0.5) : yy;
                 best = 999;
                 for (d = -1; d <= 1; d++) {
                     int c;
@@ -1375,6 +1386,7 @@ static int run(char *line)
             ed_ms_build(&MS, &M, HIDDEN, C.hface);
             ed_cam_update(&CAM, W, H);
             ed_ms_profile(&MS, &CAM);
+            ed_ms_dims(&MS, &CAM);
             k = (MS.npo[0] + MS.npo[1] + MS.npo[2]) / 2;
             ed_snprintf(msg, sizeof msg, "%d", k);
             if (k != atoi(tok[2]))

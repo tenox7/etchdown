@@ -130,6 +130,20 @@ int ed_g_clone(ed_eset *dst, ed_eset *src, const ed_h *edges, int ne,
             ed_g_mkguide(dst, ed_m4_point(M, ED_GGP(src, i)->p),
                          ed_m4_dir(M, ED_GGP(src, i)->d),
                          ED_GGP(src, i)->fl);
+    /* ... and the dimensions, on the copies of their vertices */
+    for (i = 1; all && i < ED_GN(src, ED_GX); i++)
+        if (ed_g_alive(src, ED_GX, (ed_h)i)) {
+            const ed_gdim *x = ED_GXP(src, i);
+            ed_h xv[2];
+            ed_v3 xp[2], off;
+
+            off = ed_m4_dir(M, x->off);
+            for (k = 0; k < 2; k++) {
+                xv[k] = x->v[k] != 0 ? vm[x->v[k]] : 0;
+                xp[k] = ed_m4_point(M, ed_g_dimend(src, (ed_h)i, k));
+            }
+            ed_g_mkdim(dst, xv, xp, off);
+        }
     if (all && ed_g_def(src) != NULL)
         ed_g_setdef(dst, ed_g_def(src)->name, ed_g_def(src)->fl);
 #undef VMAP

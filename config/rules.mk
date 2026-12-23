@@ -25,7 +25,7 @@ IO_O   = src/io/etd.o src/io/export.o src/io/autosave.o src/io/zip.o \
 VCB_O  = src/vcb/parse.o src/vcb/format.o src/cmd/cmd.o src/cmd/icon.o \
          src/cmd/bind.o
 VIEW_O = src/view/camera.o src/view/nav.o src/view/pick.o \
-         src/infer/infer.o
+         src/view/dimline.o src/infer/infer.o
 SCN_O  = src/render/wmesh.o src/render/testscn.o src/render/scene.o \
          src/render/msnap.o src/render/r_soft.o src/render/demoscn.o \
          src/render/tiles.o src/render/painter.o src/render/bsp.o \
@@ -36,7 +36,8 @@ TOOL_O = src/tool/tool.o src/tool/select.o src/tool/line.o \
          src/tool/move.o src/tool/rotate.o src/tool/tape.o \
          src/tool/info.o src/tool/scale.o src/tool/protract.o \
          src/tool/offset.o src/tool/paste.o src/tool/bed.o \
-         src/tool/followme.o src/tool/solidtl.o src/tool/bucket.o
+         src/tool/followme.o src/tool/solidtl.o src/tool/bucket.o \
+         src/tool/dimtool.o
 REND_O = src/render/xcolor.o src/render/r_xwire.o src/render/r_pex.o \
          src/render/r_ogl.o src/render/r_igl.o src/render/r_phigs.o \
          src/render/overlay.o
@@ -83,7 +84,7 @@ ICONS  = src/ui/icons/arc.xpm src/ui/icons/back.xpm \
          src/ui/icons/copy.xpm src/ui/icons/paste.xpm \
          src/ui/icons/erase.xpm src/ui/icons/undo.xpm \
          src/ui/icons/redo.xpm src/ui/icons/parallel.xpm \
-         src/ui/icons/persp.xpm
+         src/ui/icons/persp.xpm src/ui/icons/dimens.xpm
 
 HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/math/mat.h src/math/plane.h src/math/bbox.h \
@@ -97,6 +98,7 @@ HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/vcb/vcb.h src/cmd/cmd.h src/cmd/bind.h \
        src/cmd/icon.h src/ui/toolbar.h \
        src/view/camera.h src/view/nav.h src/view/pick.h \
+       src/view/dimline.h \
        src/infer/infer.h src/tool/tool.h src/render/msnap.h \
        src/render/backend.h \
        src/render/wmesh.h src/render/testscn.h src/render/scene.h \
