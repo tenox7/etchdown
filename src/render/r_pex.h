@@ -38,6 +38,10 @@ ed_pex *ed_px_open(Display *dpy, Window win, Visual *vis, char *why,
                    size_t n);
 
 /* "PEX 5.1 (vendor)": what draws, in a line. */
+/* As ed_og_load and ed_og_there (r_ogl.h), for PEX's library. */
+int ed_px_load(char *why, size_t n);
+int ed_px_there(void);
+
 const char *ed_px_name(const ed_pex *p);
 /* All that PEX says of itself here, in lines, for Debug > Graphics
    Info. */

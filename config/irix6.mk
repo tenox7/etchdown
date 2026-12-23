@@ -6,7 +6,7 @@
 # -lXi: the Spaceball and Magellan are X Input devices (ui/ndof.c).
 PLATFORM = irix6
 CC       = cc
-DEFS     = -DOC_IRIX6 -DED_HAVE_SPNAV -DED_HAVE_XI $(OGLDEFS)
+DEFS     = -DOC_IRIX6 -DED_HAVE_SPNAV -DED_HAVE_XI $(OGLDEFS) $(DLDEFS)
 OPT      = -O -OPT:Olimit=0
 WARN     = -xansi -woff 3970
 XINC     =

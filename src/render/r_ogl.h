@@ -49,6 +49,14 @@ ed_ogl *ed_og_open(Display *dpy, Window win, Visual *vis,
                    XFontStruct *font, char *why, size_t n);
 
 /* "OpenGL 1.1 (renderer)": what draws, in a line. */
+/* Where OpenGL's library is loaded at run time (cc -DED_DL, dl.c):
+   load it now; the first use does that too, but on HP-UX only this
+   call does, and it must come before the display is opened
+   (ED_DL_EARLY).  1: loaded, or the program is linked with it; 0: it
+   can't be, and why says why.  ed_og_there: its files are there. */
+int ed_og_load(char *why, size_t n);
+int ed_og_there(void);
+
 const char *ed_og_name(const ed_ogl *g);
 /* All that OpenGL (or IRIS GL) says of itself and of its window, in
    lines, for Debug > Graphics Info. */

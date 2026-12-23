@@ -37,6 +37,10 @@ ed_phigs *ed_ph_open(Display *dpy, Window win, Visual *vis, char *why,
                      size_t n);
 
 /* "HP-PHIGS": what draws, in a line. */
+/* As ed_og_load and ed_og_there (r_ogl.h), for PHIGS's libraries. */
+int ed_ph_load(char *why, size_t n);
+int ed_ph_there(void);
+
 const char *ed_ph_name(const ed_phigs *p);
 /* All that PHIGS says of its workstation, in lines, for Debug >
    Graphics Info. */

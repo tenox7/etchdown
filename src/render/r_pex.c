@@ -35,6 +35,17 @@ ed_pex *ed_px_open(Display *dpy, Window win, Visual *vis, char *why,
     return NULL;
 }
 
+int ed_px_load(char *why, size_t n)
+{
+    ed_strlcpy(why, "built without PEX", n);
+    return 0;
+}
+
+int ed_px_there(void)
+{
+    return 0;
+}
+
 const char *ed_px_name(const ed_pex *p)
 {
     ED_UNUSED(p);
@@ -100,10 +111,64 @@ void ed_px_close(ed_pex *p)
 #else /* ED_HAVE_PEX */
 
 #include <X11/Xutil.h>
+#ifdef ED_DL
+/* HP-UX 10.20 and 11.x: PEXlib.h makes most output calls macros that go
+   through the library's own tables: the functions, for dl_pex.h */
+#define HPPEX_PROCEDURES
+#endif
 #include <X11/PEX5/PEXlib.h>
 #include <X11/extensions/multibuf.h>
 #include "render/r_soft.h"
 #include "render/glview.h"
+
+/* PEXlib loaded at run time (dl_pex.h): from here on each PEX name is
+   a pointer, good once bound() said yes. */
+#ifdef ED_DL
+#include "render/dl_pex.h"
+
+static int  dl_state;           /* 1: loaded, -1: it can't be */
+static char dl_err[200];
+
+int ed_px_load(char *why, size_t n)
+{
+    if (dl_state == 0)
+        dl_state = ed_dl_bind(dl_px_libs, dl_px_names, dl_px_offs, &dl_px,
+                              dl_err, sizeof dl_err) ? 1 : -1;
+    if (dl_state < 0 && why != NULL)
+        ed_strlcpy(why, dl_err, n);
+    return dl_state > 0;
+}
+
+int ed_px_there(void)
+{
+    return ed_dl_there(dl_px_libs);
+}
+
+static int bound(char *why, size_t n)
+{
+#ifdef ED_DL_EARLY
+    if (dl_state == 0) {        /* too late, with the display open */
+        if (why != NULL)
+            ed_strlcpy(why, "PEX was not loaded at the start", n);
+        return 0;
+    }
+#endif
+    return ed_px_load(why, n);
+}
+#else
+
+int ed_px_load(char *why, size_t n)
+{
+    ED_UNUSED(why);
+    ED_UNUSED(n);
+    return 1;                   /* linked with it */
+}
+
+int ed_px_there(void)
+{
+    return 1;
+}
+#endif
 
 #define CHUNK 1024              /* edges per PEX request (and poll) */
 
@@ -157,6 +222,10 @@ static PEXExtensionInfo *pex_init(Display *dpy)
 
     if (dpy == init_dpy)
         return init_info;
+#ifdef ED_DL
+    if (!bound(NULL, 0))
+        return NULL;
+#endif
     if (!XQueryExtension(dpy, "X3D-PEX", &op, &ev, &er) ||
         !XmbufQueryExtension(dpy, &ev, &er))
         return NULL;
@@ -337,6 +406,10 @@ ed_pex *ed_px_open(Display *dpy, Window win, Visual *vis, char *why,
     int depth = 0;
     ed_pex *p;
 
+#ifdef ED_DL
+    if (!bound(why, n))
+        return NULL;
+#endif
     if (info == NULL) {
         ed_strlcpy(why, "no PEX or no MBX on the display", n);
         return NULL;

@@ -6,12 +6,14 @@
 
 PLATFORM = solaris2
 CC       = gcc
-DEFS     = -DOC_SOLARIS -D__EXTENSIONS__ $(OGLDEFS)
+DEFS     = -DOC_SOLARIS -D__EXTENSIONS__ $(OGLDEFS) $(DLDEFS)
 OPT      = -O
 WARN     = -Wall
 XINC     = -isystem /usr/dt/include -isystem /usr/openwin/include
 XLIBDIR  = -L/usr/dt/lib -L/usr/openwin/lib \
            -R/usr/dt/lib -R/usr/openwin/lib
 XLIBS    = $(OGLLIBS) -lXm -lXt -lXext -lX11
-SYSLIBS  = -lsocket -lnsl -lm
+SYSLIBS  = -lsocket -lnsl -lm $(DLSYS)
 LDFLAGS  =
+# for config/dl.mk: dlopen()
+DLLIB    = -ldl

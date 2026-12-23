@@ -49,6 +49,49 @@
 #define PATTERN_16 16           /* (IBM's gl.h: the size only) */
 #endif
 
+/* IRIS GL loaded at run time on IRIX (dl_igl.h): from here on each of
+   its names is a pointer, good once bound() said yes. */
+#if defined(ED_DL) && !defined(IBM_GL)
+#define DL_IGL
+#include "render/dl_igl.h"
+
+static int bound(char *why, size_t n)
+{
+    static int state;           /* 1: loaded, -1: it can't be */
+    static char err[200];
+
+    if (state == 0)
+        state = ed_dl_bind(dl_ig_libs, dl_ig_names, dl_ig_offs, &dl_ig,
+                           err, sizeof err) ? 1 : -1;
+    if (state < 0 && why != NULL)
+        ed_strlcpy(why, err, n);
+    return state > 0;
+}
+
+int ed_og_load(char *why, size_t n)
+{
+    return bound(why, n);
+}
+
+int ed_og_there(void)
+{
+    return ed_dl_there(dl_ig_libs);
+}
+#else
+
+int ed_og_load(char *why, size_t n)
+{
+    ED_UNUSED(why);
+    ED_UNUSED(n);
+    return 1;                   /* linked with it */
+}
+
+int ed_og_there(void)
+{
+    return 1;
+}
+#endif
+
 #define CHUNK  1024             /* edges between polls */
 #define ZPART  4096             /* depth kept between lines and faces:
                                    this part of the depth range */
@@ -106,6 +149,10 @@ static GLXconfig *config(Display *dpy, int scr)
     if (asked)
         return cf;
     asked = 1;
+#ifdef DL_IGL
+    if (!bound(NULL, 0))
+        return NULL;
+#endif
     want[0].buffer = GLX_NORMAL;
     want[0].mode = GLX_RGB;
     want[0].arg = TRUE;
@@ -348,6 +395,10 @@ ed_ogl *ed_og_open(Display *dpy, Window win, Visual *vis,
     int r;
 
     ED_UNUSED(font);            /* the overlays' texts: IRIS GL's own */
+#ifdef DL_IGL
+    if (!bound(why, n))
+        return NULL;
+#endif
     g = (ed_ogl *)ed_calloc(1, sizeof *g);
     g->dpy = dpy;
     g->win = win;

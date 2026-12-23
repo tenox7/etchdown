@@ -5,7 +5,7 @@
 # OGLDEFS, OGLLIBS, IGLLIB: config/irisgl.mk (irix5gl).
 PLATFORM = irix5
 CC       = cc
-DEFS     = -DOC_IRIX5 $(OGLDEFS)
+DEFS     = -DOC_IRIX5 $(OGLDEFS) $(DLDEFS)
 OPT      = -O -Olimit 3000
 WARN     = -xansi
 XINC     =

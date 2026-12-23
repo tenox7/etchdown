@@ -1064,6 +1064,7 @@ int ed_app_init(ed_app *a, int *argc, char **argv)
     req = a->visual_req;
     if (req == NULL && (a->res.speed_test || a->speedtest))
         ed_speed_pick(a, a->speedtest);
+    ed_speed_settle(a);
     if (req == NULL && a->ogl != ED_HW_OFF &&
         (id = ed_og_visual(a->dpy, a->scr, a->ogl != ED_HW_AUTO ? 0 :
                            ed_vis_overlay(a->dpy, a->scr, 0, &ov) ? 2

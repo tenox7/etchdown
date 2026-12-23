@@ -46,6 +46,17 @@ ed_ogl *ed_og_open(Display *dpy, Window win, Visual *vis,
     return NULL;
 }
 
+int ed_og_load(char *why, size_t n)
+{
+    ed_strlcpy(why, "built without OpenGL", n);
+    return 0;
+}
+
+int ed_og_there(void)
+{
+    return 0;
+}
+
 const char *ed_og_name(const ed_ogl *g)
 {
     ED_UNUSED(g);
@@ -126,6 +137,11 @@ void ed_og_close(ed_ogl *g)
 
 #elif defined(ED_HAVE_OGL)
 
+#ifdef ED_DL
+/* Sun's gl.h makes the vertex calls macros that go through the
+   library's own tables: the functions, for dl_ogl.h */
+#define SUN_OGL_NO_VERTEX_MACROS
+#endif
 #include <GL/gl.h>
 #include <GL/glu.h>
 #include <GL/glx.h>
@@ -168,8 +184,59 @@ typedef GLUtriangulatorObj GLUtesselator;
    GLvoid (*)() */
 #ifdef GLAPIENTRYP
 #define TESS_FN(f) ((_GLUfuncptr)(f))
+#define DL_TESS_FN _GLUfuncptr
 #else
 #define TESS_FN(f) ((void (*)())(f))
+#define DL_TESS_FN void (*)()
+#endif
+
+/* The libraries loaded at run time (dl_ogl.h): from here on each
+   OpenGL name is a pointer, good once bound() said yes. */
+#ifdef ED_DL
+#include "render/dl_ogl.h"
+
+static int  dl_state;           /* 1: loaded, -1: it can't be */
+static char dl_err[200];
+
+int ed_og_load(char *why, size_t n)
+{
+    if (dl_state == 0)
+        dl_state = ed_dl_bind(dl_og_libs, dl_og_names, dl_og_offs, &dl_og,
+                              dl_err, sizeof dl_err) ? 1 : -1;
+    if (dl_state < 0 && why != NULL)
+        ed_strlcpy(why, dl_err, n);
+    return dl_state > 0;
+}
+
+int ed_og_there(void)
+{
+    return ed_dl_there(dl_og_libs);
+}
+
+static int bound(char *why, size_t n)
+{
+#ifdef ED_DL_EARLY
+    if (dl_state == 0) {        /* too late, with the display open */
+        if (why != NULL)
+            ed_strlcpy(why, "OpenGL was not loaded at the start", n);
+        return 0;
+    }
+#endif
+    return ed_og_load(why, n);
+}
+#else
+
+int ed_og_load(char *why, size_t n)
+{
+    ED_UNUSED(why);
+    ED_UNUSED(n);
+    return 1;                   /* linked with it */
+}
+
+int ed_og_there(void)
+{
+    return 1;
+}
 #endif
 
 #define CHUNK  1024             /* edges between polls */
@@ -329,6 +396,10 @@ VisualID ed_og_visual(Display *dpy, int scr, int hard)
     VisualID id = 0, def;
     int n = 0, i, eb, ev, z, bd = 0, bz = 0, best = -1;
 
+#ifdef ED_DL
+    if (!bound(NULL, 0))
+        return 0;
+#endif
     if (!glXQueryExtension(dpy, &eb, &ev))
         return 0;
     tmpl.screen = scr;
@@ -510,6 +581,10 @@ ed_ogl *ed_og_open(Display *dpy, Window win, Visual *vis,
     const char *r;
     ed_ogl *g;
 
+#ifdef ED_DL
+    if (!bound(why, n))
+        return NULL;
+#endif
     if (!glXQueryExtension(dpy, &eb, &ev)) {
         ed_strlcpy(why, "no GLX on the display", n);
         return NULL;

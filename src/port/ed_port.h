@@ -81,6 +81,26 @@ void ed_die(const char *fmt, ...);
 /* time.c - wall-clock milliseconds from an arbitrary origin. */
 double ed_time_ms(void);
 
+/* dl.c - shared libraries loaded at run time (cc -DED_DL): the 3D
+   libraries.  ed_dl_bind loads the libraries of libs (a NULL ends the
+   list; in one string, names with '|' between them are tried in turn
+   and the first that loads is taken; after a '?' the library may be
+   missing), finds each function of names in them (a NULL ends the list;
+   after a '=' the name is a variable's) and puts its address at its
+   place of offs in the table tab: a struct of pointers.  0: it can't,
+   and why (n bytes) says why. */
+int ed_dl_bind(const char *const *libs, const char *const *names,
+               const size_t *offs, void *tab, char *why, size_t n);
+/* 1: the libraries of libs are there, as files (a name that is not a
+   path counts as there; so does one after a '?') */
+int ed_dl_there(const char *const *libs);
+/* HP-UX: a 3D library must be loaded before the program opens the
+   display, and only one driver's a process (dl.c): the drivers load
+   theirs only when told to (ed_px_load ...), never at their first use */
+#if defined(ED_DL) && (defined(__hpux) || defined(ED_DL_TEST_EARLY))
+#define ED_DL_EARLY 1
+#endif
+
 /* sbuf.c - a growable, always NUL-terminated string. */
 typedef struct {
     char   *s;          /* "" after init, never NULL */

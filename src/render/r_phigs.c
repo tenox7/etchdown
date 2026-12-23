@@ -39,6 +39,17 @@ ed_phigs *ed_ph_open(Display *dpy, Window win, Visual *vis, char *why,
     return NULL;
 }
 
+int ed_ph_load(char *why, size_t n)
+{
+    ed_strlcpy(why, "built without PHIGS", n);
+    return 0;
+}
+
+int ed_ph_there(void)
+{
+    return 0;
+}
+
 const char *ed_ph_name(const ed_phigs *p)
 {
     ED_UNUSED(p);
@@ -112,6 +123,55 @@ void ed_ph_close(ed_phigs *p)
 #include "render/r_soft.h"
 #include "render/glview.h"
 
+/* HP-PHIGS loaded at run time (dl_phigs.h): from here on each PHIGS
+   name is a pointer, good once bound() said yes. */
+#ifdef ED_DL
+#include "render/dl_phigs.h"
+
+static int  dl_state;           /* 1: loaded, -1: it can't be */
+static char dl_err[200];
+
+int ed_ph_load(char *why, size_t n)
+{
+    if (dl_state == 0)
+        dl_state = ed_dl_bind(dl_ph_libs, dl_ph_names, dl_ph_offs, &dl_ph,
+                              dl_err, sizeof dl_err) ? 1 : -1;
+    if (dl_state < 0 && why != NULL)
+        ed_strlcpy(why, dl_err, n);
+    return dl_state > 0;
+}
+
+int ed_ph_there(void)
+{
+    return ed_dl_there(dl_ph_libs);
+}
+
+static int bound(char *why, size_t n)
+{
+#ifdef ED_DL_EARLY
+    if (dl_state == 0) {        /* too late, with the display open */
+        if (why != NULL)
+            ed_strlcpy(why, "PHIGS was not loaded at the start", n);
+        return 0;
+    }
+#endif
+    return ed_ph_load(why, n);
+}
+#else
+
+int ed_ph_load(char *why, size_t n)
+{
+    ED_UNUSED(why);
+    ED_UNUSED(n);
+    return 1;                   /* linked with it */
+}
+
+int ed_ph_there(void)
+{
+    return 1;
+}
+#endif
+
 #define WS      1               /* the workstation */
 #define S_A     1               /* the two frame structures */
 #define S_B     2
@@ -177,6 +237,10 @@ VisualID ed_ph_visual(Display *dpy, int scr, int mindepth)
                     &depth);
     if (cls == TrueColor || cls == DirectColor)
         return 0;
+#ifdef ED_DL
+    if (!bound(NULL, 0))
+        return 0;
+#endif
     tmpl.screen = scr;
     tmpl.class = TrueColor;
     vi = XGetVisualInfo(dpy, VisualScreenMask | VisualClassMask, &tmpl,
@@ -303,6 +367,10 @@ ed_phigs *ed_ph_open(Display *dpy, Window win, Visual *vis, char *why,
     int depth = 0;
     ed_phigs *p;
 
+#ifdef ED_DL
+    if (!bound(why, n))
+        return NULL;
+#endif
     if (ph_cur != NULL) {
         ed_strlcpy(why, "PHIGS draws in another view", n);
         return NULL;

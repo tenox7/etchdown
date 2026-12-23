@@ -7,7 +7,8 @@
 CFLAGS = $(OPT) $(WARN) $(DEFS) -Isrc $(XINC)
 
 PORT_O = src/port/snprintf.o src/port/str.o src/port/endian.o \
-         src/port/mem.o src/port/time.o src/port/sbuf.o src/port/file.o
+         src/port/mem.o src/port/time.o src/port/sbuf.o src/port/file.o \
+         src/port/dl.o
 MATH_O = src/math/vec.o src/math/mat.o src/math/plane.o src/math/bbox.o \
          src/math/pred.o src/math/seg.o
 GEOM_O = src/geom/brep.o src/geom/weld.o src/geom/insert.o \
@@ -103,7 +104,8 @@ HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/render/xcolor.h src/render/r_xwire.h src/render/r_soft.h \
        src/render/r_pex.h src/render/r_ogl.h src/render/glview.h \
        src/render/r_phigs.h src/render/painter.h src/render/bsp.h \
-       src/render/overlay.h \
+       src/render/overlay.h src/render/dl_ogl.h src/render/dl_pex.h \
+       src/render/dl_phigs.h src/render/dl_igl.h \
        src/ui/app.h src/ui/viewport.h src/ui/visual.h src/ui/probe.h \
        src/ui/speed.h src/ui/ndof.h \
        tests/ed_test.h

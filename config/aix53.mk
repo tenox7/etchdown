@@ -6,11 +6,13 @@
 
 PLATFORM = aix53
 CC       = gcc
-DEFS     = -DOC_AIX4 -DOC_AIX53 -D_ALL_SOURCE $(OGLDEFS)
+DEFS     = -DOC_AIX4 -DOC_AIX53 -D_ALL_SOURCE $(OGLDEFS) $(DLDEFS)
 OPT      = -O -ffp-contract=off
 WARN     = -Wall
 XINC     =
 XLIBDIR  =
 XLIBS    = $(OGLLIBS) -lXm -lXt -lXext -lX11
-SYSLIBS  = -lm
+SYSLIBS  = -lm $(DLSYS)
 LDFLAGS  =
+# for config/dl.mk: dlopen()
+DLLIB    = -ldl

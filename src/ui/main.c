@@ -46,6 +46,12 @@ int main(int argc, char **argv)
 
     memset(&app, 0, sizeof app);
     app.prog = argv[0];
+    /* the command line as it came (the strings stay) */
+    app.argv0 = (char **)ed_malloc(((size_t)argc + 1) * sizeof *app.argv0);
+    for (i = 0; i < argc; i++)
+        app.argv0[i] = argv[i];
+    app.argv0[argc] = NULL;
+    app.argc0 = argc;
     app.pex = -1;               /* the usePex resource decides */
     app.ogl = -1;               /* ... and useOpenGL */
     app.phigs = -1;             /* ... and usePhigs */
@@ -78,6 +84,8 @@ int main(int argc, char **argv)
             app.phigs = ED_HW_OFF;
         } else if (strcmp(argv[i], "-speedtest") == 0) {
             app.speedtest = 1;
+        } else if (strcmp(argv[i], "-dl") == 0 && i + 1 < argc) {
+            app.dl = argv[++i];         /* (from ed_speed_settle) */
         } else if (strcmp(argv[i], "-gl") == 0) {
             app.ogl = ED_HW_ON;
         } else if (strcmp(argv[i], "-nogl") == 0) {
@@ -119,6 +127,7 @@ int main(int argc, char **argv)
         }
     }
 
+    ed_speed_early(&app);
     if (!ed_app_init(&app, &argc, argv))
         return 1;
     if (argc > 1 && argv[1][0] != '-') {

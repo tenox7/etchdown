@@ -166,6 +166,12 @@ typedef struct ed_app {
     /* command-line options */
     const char  *visual_req;
     const char  *prog;          /* argv[0], for the speed test */
+    char       **argv0;         /* the command line as it came, for a
+                                   start with a 3D library (speed.h) */
+    int          argc0;
+    const char  *dl;            /* -dl NAME: this is that start */
+    int          early;         /* the driver whose library was loaded
+                                   before the display opened; 0 none */
     int          speedtest;     /* -speedtest: test the drivers again */
     const char  *scene;     /* -scene name */
     int          spin;      /* -spin */

@@ -34,6 +34,29 @@
 #define BETTER   0.9            /* a driver must be this much faster */
 #define TAG      "etchdown-speed "
 
+enum { T_CPU, T_GL, T_PHIGS, T_PEX, T_N };
+
+static const char *const names[T_N] = { "cpu", "gl", "phigs", "pex" };
+
+/* Load driver what's library now, where that must be before the
+   display opens (ED_DL_EARLY): T_* if it is loaded, else 0 and why. */
+static int load_early(const char *what, char *why, size_t n)
+{
+#ifdef ED_DL_EARLY
+    if (strcmp(what, names[T_GL]) == 0)
+        return ed_og_load(why, n) ? T_GL : 0;
+    if (strcmp(what, names[T_PHIGS]) == 0)
+        return ed_ph_load(why, n) ? T_PHIGS : 0;
+    if (strcmp(what, names[T_PEX]) == 0)
+        return ed_px_load(why, n) ? T_PEX : 0;
+#else
+    ED_UNUSED(what);
+#endif
+    if (n > 0)
+        why[0] = '\0';
+    return 0;
+}
+
 /* ---- a test process ------------------------------------------------ */
 
 typedef struct {
@@ -154,7 +177,7 @@ int ed_speed_child(const char *display, const char *what)
 {
     static pict p;
     static ed_xpal pal;
-    Display *dpy = XOpenDisplay(display);
+    Display *dpy;
     XSetWindowAttributes wa;
     ed_visinfo vi;
     ed_backend *be;
@@ -166,6 +189,9 @@ int ed_speed_child(const char *display, const char *what)
     double t0, t = 0.0;
     int scr, n, hard, ok = 1, cpu = strcmp(what, "cpu") == 0;
 
+    /* (HP-UX: the driver's library, before the display opens) */
+    load_early(what, why, sizeof why);
+    dpy = XOpenDisplay(display);
     if (dpy == NULL)
         return 1;
     scr = DefaultScreen(dpy);
@@ -237,9 +263,27 @@ int ed_speed_child(const char *display, const char *what)
 
 /* ---- the app's side ------------------------------------------------ */
 
-enum { T_CPU, T_GL, T_PHIGS, T_PEX, T_N };
+void ed_speed_early(ed_app *a)
+{
+#ifdef ED_DL_EARLY
+    const char *what = a->dl;
+    char why[200];
 
-static const char *const names[T_N] = { "cpu", "gl", "phigs", "pex" };
+    if (a->mono)
+        return;
+    if (what == NULL)
+        what = a->ogl == ED_HW_ON ? names[T_GL] :
+               a->phigs == ED_HW_ON ? names[T_PHIGS] :
+               a->pex == ED_HW_ON ? names[T_PEX] : NULL;
+    if (what == NULL)
+        return;
+    a->early = load_early(what, why, sizeof why);
+    if (a->early == 0 && a->verbose)
+        fprintf(stderr, "etchdown: %s: %s\n", what, why);
+#else
+    ED_UNUSED(a);
+#endif
+}
 
 /* Is driver k in this binary? */
 static int built(int k)
@@ -472,4 +516,44 @@ void ed_speed_pick(ed_app *a, int again)
         else if (k != T_GL)
             *mode_of(a, k) = ED_HW_ON;  /* also under 12 bits */
     }
+}
+
+void ed_speed_settle(ed_app *a)
+{
+#ifdef ED_DL_EARLY
+    char **argv;
+    int k, i;
+
+    for (k = T_GL; k < T_N; k++) {
+        if (!built(k) || *mode_of(a, k) == ED_HW_OFF)
+            continue;
+        if (a->early == k)
+            continue;           /* the one that is loaded */
+        /* none is loaded (and this is not a start for one): start
+           again with this one's library */
+        if (a->early == 0 && a->dl == NULL && a->argv0 != NULL &&
+            a->prog != NULL &&
+            (k == T_GL ? ed_og_there() : k == T_PHIGS ? ed_ph_there()
+                                                      : ed_px_there())) {
+            argv = (char **)ed_malloc(((size_t)a->argc0 + 3) *
+                                      sizeof *argv);
+            for (i = 0; i < a->argc0; i++)
+                argv[i] = a->argv0[i];
+            argv[i++] = "-dl";
+            argv[i++] = (char *)names[k];
+            argv[i] = NULL;
+            if (a->verbose)
+                fprintf(stderr, "etchdown: starting again with %s\n",
+                        names[k]);
+            fflush(stdout);
+            fflush(stderr);
+            fcntl(ConnectionNumber(a->dpy), F_SETFD, FD_CLOEXEC);
+            execvp(a->prog, argv);
+            ed_free(argv);      /* it did not start: without it */
+        }
+        *mode_of(a, k) = ED_HW_OFF;
+    }
+#else
+    ED_UNUSED(a);
+#endif
 }
