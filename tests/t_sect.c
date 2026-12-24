@@ -62,9 +62,9 @@ static double area2(const ed_cutres *r, const ed_v3 *v, ed_v3 n)
 
 static void t_cutface(void)
 {
+    static ed_ccorner c[32];    /* (static: not on the stack, where */
+    static ed_v3 v[64];         /* HP's as warns at 8 KB a function) */
     ed_cutres r;
-    ed_ccorner c[32];
-    ed_v3 v[64];
     ed_plane cut;
     int ix[16], len[3], nv, k;
 
@@ -292,8 +292,8 @@ static int valid(ed_eset *s)
 /* the model's planes: one active, reverse, erase, undo, the file */
 static void t_planes(void)
 {
-    ed_model M, N;
-    ed_etdinfo inf;
+    static ed_model M, N;
+    static ed_etdinfo inf;
     ed_sbuf b;
     ed_plane pl;
     ed_h a, c;
@@ -391,8 +391,8 @@ static double area_n(const ed_msnap *ms, ed_v3 n)
    the cap is the solid there, on the side that stays. */
 static void t_onplane(void)
 {
-    ed_model M;
-    ed_msnap ms;
+    static ed_model M;
+    static ed_msnap ms;
     ed_v3 q[4];
     ed_h f = 0;
     int i;
@@ -467,9 +467,9 @@ static void t_onplane(void)
 /* the cut picture of a box, and of the box as a group */
 static void t_picture(void)
 {
-    ed_model M;
-    ed_msnap ms;
-    ed_camera cam;
+    static ed_model M;
+    static ed_msnap ms;
+    static ed_camera cam;
     ed_hit h;
     ed_plane pl;
     int i, k, pass;

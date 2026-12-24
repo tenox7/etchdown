@@ -100,9 +100,9 @@ static int valid(ed_eset *s)
 
 static void t_solids(void)
 {
-    ed_eset s;
+    static ed_eset s;           /* (static: not on the stack) */
+    static ed_model t;
     ed_sreport r;
-    ed_model t;
     ed_t3 o;
     char one[2];
     int ch, bad = 0;

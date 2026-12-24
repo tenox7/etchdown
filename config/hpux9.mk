@@ -25,11 +25,12 @@ LDFLAGS  = $(DLLDF)
 # for config/dl.mk: shl_load() (DLLIB).  A library that the program
 # loads takes functions from the program: -E gives it all of them, and
 # -u puts those in that HP's PEX, PHIGS and Starbase call but the
-# program may not: from libm.a and, for PHIGS, from libXi.a (DLXLIBS:
-# never libXi.sl, which not every machine has).
+# program may not: from libm.a and, for PHIGS, from libXi.a (DLXLIBS,
+# in the program's own link only: the test programs have no X; never
+# libXi.sl, which not every machine has).
 DLLIB    = -ldld
 DLEXPORT = -Wl,-E -Wl,-u,acos -Wl,-u,asin -Wl,-u,atan -Wl,-u,atan2 \
            -Wl,-u,ceil -Wl,-u,cos -Wl,-u,fabs -Wl,-u,floor -Wl,-u,fmod \
-           -Wl,-u,log -Wl,-u,pow -Wl,-u,sin -Wl,-u,sqrt -Wl,-u,tan \
-           -Wl,-u,XListInputDevices -Wl,-u,XFreeDeviceList
-DLXLIBS  = -Wl,-a,archive -lXi -Wl,-a,default
+           -Wl,-u,log -Wl,-u,pow -Wl,-u,sin -Wl,-u,sqrt -Wl,-u,tan
+DLXLIBS  = -Wl,-u,XListInputDevices -Wl,-u,XFreeDeviceList \
+           -Wl,-a,archive -lXi -Wl,-a,default

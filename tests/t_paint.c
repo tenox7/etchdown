@@ -92,9 +92,9 @@ static void at_point(const ed_painter *p, double x, double y, int *last,
    wrong where faces cross. */
 static void views(const char *name, int n, int bad_ok)
 {
-    ed_model m;
-    ed_msnap ms;
-    ed_scene s;
+    static ed_model m;          /* (static: not on the stack, where */
+    static ed_msnap ms;         /* HP's as warns at 8 KB a function) */
+    static ed_scene s;
     ed_style st;
     ed_camera c;
     ed_painter *p;
