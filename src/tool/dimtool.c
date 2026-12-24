@@ -120,8 +120,10 @@ static void show(ed_tctx *c)
         return;
     if (st == 3) {
         const ed_gcurve *u = ED_GUP(c->m->as, rcu);
-        ed_v3 d = ed_v3_sub(at, u->c);
+        ed_v3 d;
 
+        /* (not in the declaration: IRIX 5's cc warns there) */
+        d = ed_v3_sub(at, u->c);
         d = ed_v3_sub(d, ed_v3_scale(u->n, ed_v3_dot(d, u->n)));
         if (ed_v3_len(d) < c->m->as->tol)
             return;
