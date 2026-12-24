@@ -67,6 +67,10 @@ void ed_xc_free(ed_xpal *p);
 
 /* An ed_paint_fn (r_soft.h): ctx is the ed_xpal. */
 void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out);
+/* The same from the cells there are now: a new color gets none of its
+   own (that takes the X server and a pass over the table: too long for
+   a frame that must be fast, r_xgl.c's). */
+void ed_xc_near(void *ctx, unsigned long rgb, ed_paint *out);
 
 /* The sky gradient's band (0 at the top .. ED_SKY_BANDS - 1) as
    0xRRGGBB. */

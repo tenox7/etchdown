@@ -166,6 +166,10 @@ typedef struct {
     int              oglf;      /* this frame's model layer is OpenGL's */
     Window           glw;       /* ... its own window, over all of win */
     int              glup;      /* ... which is mapped */
+    int              ogall;     /* a driver that paints (ed_og_paints)
+                                   draws every frame: it was told to */
+    int              hwq;       /* ... else quick frames only: the next
+                                   frame is one of those */
 
     ed_phigs        *ph;        /* PHIGS, if it draws here (r_phigs.h) */
     int              phf;       /* this frame's model layer is PHIGS's */
@@ -562,6 +566,9 @@ static int by_hw(const xwire *x, const ed_backend *b)
 {
     if (b->xray || b->backedges || x->pal->mono)
         return 0;
+    /* a driver that paints: the quick frames, r_soft.c the others */
+    if (x->og != NULL && !x->ogall && ed_og_paints(x->og))
+        return x->hwq;
     if (b->style == ED_STYLE_WIRE)
         return x->og != NULL;
     return x->og != NULL || x->ph != NULL || x->px != NULL;
@@ -822,6 +829,7 @@ static void xw_begin(ed_backend *b, const ed_camera *c, const ed_bg *bg)
     x->wpb = NULL;
     x->paint = x->quick;
     x->quick = 0;
+    x->hwq = 0;
     x->nql = 0;
     x->qsel = NULL;
     x->oglf = hw && x->og != NULL;
@@ -1544,8 +1552,17 @@ static int xw_quick(ed_backend *b, const ed_camera *c, const ed_pbatch *pb)
     int r;
 
     x->quick = 0;
+    x->hwq = 0;
     if (b->style == ED_STYLE_WIRE || b->xray || b->backedges ||
-        x->pal->mono || by_hw(x, b))
+        x->pal->mono)
+        return 0;
+    /* a driver that paints on the board (ed_og_paints): its frame,
+       also where it draws the others too */
+    if (x->og != NULL && ed_og_paints(x->og) && ed_og_quick(x->og, c, pb)) {
+        x->hwq = 1;
+        return 1;
+    }
+    if (by_hw(x, b))
         return 0;
     if (x->sw != NULL && ed_xw_shm(b)) {
         x->sw->style = b->style;
@@ -1824,6 +1841,11 @@ int ed_xw_use_ogl(ed_backend *b, int hard, char *why, size_t n)
         x->og = ed_og_open(x->dpy, x->glw, x->pal->visual, x->pen.font,
                            why, n);
     }
+    x->ogall = !hard;
+    /* (a driver that draws the quick frames only: no new cells then,
+       r_soft.c's frames bring them) */
+    if (x->og != NULL)
+        ed_og_colors(x->og, x->ogall ? ed_xc_paint : ed_xc_near, x->pal);
     soft = x->og != NULL ? ed_og_soft(x->og) : 0;
     if (hard && soft != 0 && !(hard == 2 && soft == 2)) {
         ed_snprintf(why, n, "%s draws on the CPU", ed_og_name(x->og));

@@ -694,6 +694,27 @@ int ed_og_soft(const ed_ogl *g)
     return g->soft;
 }
 
+void ed_og_colors(ed_ogl *g, ed_paint_fn fn, void *ctx)
+{
+    ED_UNUSED(g);
+    ED_UNUSED(fn);
+    ED_UNUSED(ctx);
+}
+
+int ed_og_paints(const ed_ogl *g)
+{
+    ED_UNUSED(g);
+    return 0;
+}
+
+int ed_og_quick(ed_ogl *g, const ed_camera *c, const ed_pbatch *pb)
+{
+    ED_UNUSED(g);
+    ED_UNUSED(c);
+    ED_UNUSED(pb);
+    return 0;
+}
+
 void ed_og_close(ed_ogl *g)
 {
     int i;

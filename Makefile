@@ -44,7 +44,9 @@
 #   make sunos4     SunOS 4.1, gcc, X11R6.3 and LessTif (config/sunos4.mk)
 #   make solaris2   Solaris 7 and later (SPARC), gcc, CDE Motif
 #   make solaris2gl the same, with OpenGL faces
-#   make solaris2dl the same, OpenGL loaded at run time
+#   make solaris2xgl the same, with Sun XGL faces (Solaris 2 and 7)
+#   make solaris2dl the same, OpenGL and XGL loaded at run time (built
+#                   on Solaris 7: needs the header files of both)
 #   make linux      build on the Linux dev host
 #   make linuxgl    the same, with OpenGL faces (Mesa)
 #   make linuxdl    the same, OpenGL loaded at run time
@@ -69,7 +71,8 @@ all:
 	@echo "                  aix53 aix53gl aix53dl"
 	@echo "                  irix4 irix4gl irix5 irix5gl irix5dl"
 	@echo "                  irix6 irix6gl irix6dl irix6dist"
-	@echo "                  sunos4 solaris2 solaris2gl solaris2dl"
+	@echo "                  sunos4 solaris2 solaris2gl solaris2xgl"
+	@echo "                  solaris2dl"
 	@echo "                  osf1 osf1gl osf1dl irix3"
 	@echo "                  linux linuxgl linuxdl darwin"
 	@echo "       make test          (after a platform build)"
@@ -117,6 +120,10 @@ aix3gl aix4gl aix53gl:
 
 solaris2gl:
 	cat config/solaris2.mk config/solgl.mk config/rules.mk > build.mk
+	$(MAKE) -f build.mk all
+
+solaris2xgl:
+	cat config/solaris2.mk config/xgl.mk config/rules.mk > build.mk
 	$(MAKE) -f build.mk all
 
 aix3igl aix4igl:
@@ -170,8 +177,8 @@ linuxdl:
 	$(MAKE) -f build.mk all
 
 solaris2dl:
-	cat config/solaris2.mk config/solgl.mk config/dl.mk config/rules.mk \
-	    > build.mk
+	cat config/solaris2.mk config/solgl.mk config/xgl.mk config/dl.mk \
+	    config/rules.mk > build.mk
 	$(MAKE) -f build.mk all
 
 aix53dl:

@@ -463,9 +463,9 @@ static int two_colors(ed_xpal *p, int r, int g, int b, unsigned long *lo,
     return 16 - n;
 }
 
-void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out)
+/* grow: a color far from all the cells there are gets one of its own */
+static void paint(ed_xpal *p, unsigned long rgb, ed_paint *out, int grow)
 {
-    ed_xpal *p = (ed_xpal *)ctx;
     int r = (int)((rgb >> 16) & 0xFF), g = (int)((rgb >> 8) & 0xFF);
     int b = (int)(rgb & 0xFF), i, n;
     unsigned long pix, lo, hi;
@@ -491,7 +491,8 @@ void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out)
     }
     if (p->lut == NULL)
         make_lut(p);
-    lut_grow(p, r, g, b);
+    if (grow)
+        lut_grow(p, r, g, b);
     /* An ordered dither of the two colors it lies between.  (Moving the
        color by the dither and taking the nearest, as before, mixed only
        colors about 16 apart: a material's shades are farther apart,
@@ -499,4 +500,14 @@ void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out)
     n = two_colors(p, r, g, b, &lo, &hi);
     for (i = 0; i < 16; i++)
         out->p[i] = (ed_u32)(bayer[i] < n ? hi : lo);
+}
+
+void ed_xc_paint(void *ctx, unsigned long rgb, ed_paint *out)
+{
+    paint((ed_xpal *)ctx, rgb, out, 1);
+}
+
+void ed_xc_near(void *ctx, unsigned long rgb, ed_paint *out)
+{
+    paint((ed_xpal *)ctx, rgb, out, 0);
 }

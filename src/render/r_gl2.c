@@ -3,7 +3,9 @@
  * calls, each handed to the driver that draws.
  *
  * IRIX has both libraries, AIX 3 and 4 have OpenGL and IBM's GL 3.2,
- * and a board may draw with one of them only.  ed_og_visual() asks
+ * and a board may draw with one of them only.  On Solaris the second
+ * one is Sun's XGL (r_xgl.c), for the boards OpenGL has no driver for.
+ * ed_og_visual() asks
  * OpenGL first, then IRIS GL (ed_og_prefer: the other way round), and
  * ed_og_open() opens the one whose visual the window has.  With the
  * libraries loaded at run time (ED_DL) one that is not asked is not
@@ -19,7 +21,8 @@
 #include <string.h>
 #include "port/ed_port.h"
 
-#if defined(ED_HAVE_OGL) && defined(ED_HAVE_IGL)
+#if defined(ED_HAVE_OGL) && \
+    (defined(ED_HAVE_IGL) || defined(ED_HAVE_XGL))
 
 #define ED_GL2_AS 1
 #include "render/r_gl2.h"
@@ -147,6 +150,25 @@ void ed_og_info(ed_ogl *g, ed_sbuf *b)
 int ed_og_soft(const ed_ogl *g)
 {
     return g->o1 != NULL ? ed_o1_soft(g->o1) : ed_o2_soft(g->o2);
+}
+
+void ed_og_colors(ed_ogl *g, ed_paint_fn fn, void *ctx)
+{
+    if (g->o1 != NULL)
+        ed_o1_colors(g->o1, fn, ctx);
+    else
+        ed_o2_colors(g->o2, fn, ctx);
+}
+
+int ed_og_paints(const ed_ogl *g)
+{
+    return g->o1 != NULL ? ed_o1_paints(g->o1) : ed_o2_paints(g->o2);
+}
+
+int ed_og_quick(ed_ogl *g, const ed_camera *c, const ed_pbatch *pb)
+{
+    return g->o1 != NULL ? ed_o1_quick(g->o1, c, pb)
+                         : ed_o2_quick(g->o2, c, pb);
 }
 
 void ed_og_begin(ed_ogl *g, const ed_camera *c, int style)

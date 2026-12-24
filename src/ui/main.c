@@ -22,8 +22,11 @@ static void usage(void)
            "  -spin           start with the scene spinning\n"
            "  -fps <secs>     spin, print the frame rate after secs, quit\n");
     printf("  -mono           draw in black and white only\n"
-           "  -gl, -nogl      faces drawn by OpenGL or IRIS GL, or not\n"
-           "  -irisgl         by IRIS GL (IBM GL), where both are there\n"
+           "  -gl, -nogl      faces drawn by OpenGL, IRIS GL or XGL, or "
+           "not\n"
+           "  -irisgl, -xgl   by IRIS GL (IBM GL) or Sun's XGL, where "
+           "OpenGL is\n"
+           "                  there too\n"
            "  -pex, -nopex    faces drawn by PEX, or not\n"
            "  -phigs, -nophigs  faces drawn by HP-PHIGS, or not; the\n"
            "                  default: what a test at the first start\n"
@@ -92,7 +95,8 @@ int main(int argc, char **argv)
             app.ogl = ED_HW_ON;
         } else if (strcmp(argv[i], "-nogl") == 0) {
             app.ogl = ED_HW_OFF;
-        } else if (strcmp(argv[i], "-irisgl") == 0) {
+        } else if (strcmp(argv[i], "-irisgl") == 0 ||
+                   strcmp(argv[i], "-xgl") == 0) {
             app.ogl = ED_HW_ON;
             ed_og_prefer(1);
         } else if (strcmp(argv[i], "-units") == 0 && i + 1 < argc) {

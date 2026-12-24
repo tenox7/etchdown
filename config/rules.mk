@@ -40,7 +40,7 @@ TOOL_O = src/tool/tool.o src/tool/select.o src/tool/line.o \
          src/tool/dimtool.o
 REND_O = src/render/xcolor.o src/render/r_xwire.o src/render/r_pex.o \
          src/render/r_ogl.o src/render/r_igl.o src/render/r_gl2.o \
-         src/render/r_phigs.o src/render/overlay.o
+         src/render/r_xgl.o src/render/r_phigs.o src/render/overlay.o
 UI_O   = src/ui/main.o src/ui/app.o src/ui/mainwin.o src/ui/cmdtab.o \
          src/ui/viewport.o src/ui/toolbar.o src/ui/files.o \
          src/ui/visual.o src/ui/probe.o src/ui/inspect.o src/ui/comps.o \
@@ -108,6 +108,7 @@ HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/render/r_phigs.h src/render/painter.h src/render/bsp.h \
        src/render/overlay.h src/render/dl_ogl.h src/render/dl_pex.h \
        src/render/dl_phigs.h src/render/dl_igl.h src/render/r_gl2.h \
+       src/render/dl_xgl.h \
        src/ui/app.h src/ui/viewport.h src/ui/visual.h src/ui/probe.h \
        src/ui/speed.h src/ui/ndof.h \
        tests/ed_test.h
@@ -136,6 +137,8 @@ test: edtest eddrive
 	sh tests/drive.sh
 
 $(APP_O) $(TEST_O) $(FUZZ_O) $(DRIVE_O): $(HDRS)
+# (config/xgl.mk: the copy of Sun's xgl.h that gcc can read)
+src/render/r_xgl.o: $(XGLHDR)
 src/cmd/icon.o: $(ICONS)
 
 .c.o:

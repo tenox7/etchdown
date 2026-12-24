@@ -27,10 +27,10 @@ IRIX 5.3
 | HP-UX 9, 10.20, 11.x | PA-RISC | PEX 5.1, HP-PHIGS (HP-UX 9, 11), OpenGL (HP-UX 11) |
 | HP-UX 11.31 | Itanium | OpenGL |
 | AIX 3.2 to 7.1 | POWER | OpenGL, IBM GL 3.2 (AIX 3.2, 4.x) |
-| IRIX 4.0.5, 5.3, 6.5 | MIPS | IRIS GL (IRIX 4, 5), OpenGL (IRIX 6.5) |
+| IRIX 4.0.5, 5.3, 6.5 | MIPS | IRIS GL, OpenGL (IRIX 5.3, 6.5) |
 | OSF/1 3.2, Digital UNIX 4.0, Tru64 5.1 | Alpha | none |
 | SunOS 4.1 | SPARC | none |
-| Solaris 7 to 10 | SPARC | OpenGL |
+| Solaris 7 to 10 | SPARC | OpenGL, XGL (Solaris 7, GX boards) |
 
 Binaries are on the [Releases](https://github.com/tenox7/etchdown/releases) page.
 For IRIX 6.5 there is an inst package, `etchdown-irix-6.5-<version>.tardist` (`make irix6dist`): it installs `/usr/bin/etchdown` with its desktop icon, on the Icon Catalog's Applications page.

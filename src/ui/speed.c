@@ -67,7 +67,9 @@ typedef struct {
     ed_camera cam;
 } pict;
 
-static void draw(pict *p, ed_backend *be)
+/* quick: as a frame of a moving view, where the driver has such ones
+   (ed_og_paints: it draws no others) */
+static void draw(pict *p, ed_backend *be, int quick)
 {
     ed_bg bg;
     int i;
@@ -76,6 +78,8 @@ static void draw(pict *p, ed_backend *be)
     ed_ms_profile(&p->ms, &p->cam);
     ed_scn_build(&p->scn, &p->cam, &p->st, 0, &bg);
     be->style = ED_STYLE_SHADED;
+    if (quick && be->quick != NULL)
+        be->quick(be, &p->cam, &p->ms.allf);
     be->begin(be, &p->cam, &bg);
     ed_scn_faces(&p->scn, be, &p->ms.allf);
     for (i = 0; i < p->scn.nb; i++)
@@ -142,7 +146,7 @@ static int right(pict *p, ed_backend *be, Display *dpy, Window win,
         }
     }
     sw = ed_sw_create(TW, TH);
-    draw(p, sw);
+    draw(p, sw, 0);
     ref = ed_sw_pixels(sw, &w, &h);
     for (by = 1; by < 10; by++)
         for (bx = 1; bx < 10; bx++) {
@@ -248,11 +252,11 @@ int ed_speed_child(const char *display, const char *what)
     ed_cam_init(&p.cam);
     ed_cam_update(&p.cam, TW, TH);
     ed_nav_fit_pts(&p.cam, p.ms.mesh.v, p.ms.mesh.nv);
-    draw(&p, be);               /* the first one also gets ready */
+    draw(&p, be, !cpu);         /* the first one also gets ready */
     for (n = 0; n < FRAMES && (n < 2 || t < TEST_MS); n++) {
         t0 = ed_time_ms();
         ed_cam_orbit(&p.cam, 0.1, 0.0);
-        draw(&p, be);
+        draw(&p, be, !cpu);
         t += ed_time_ms() - t0;
     }
     if (!cpu && !right(&p, be, dpy, win, vi.visual))
@@ -291,7 +295,7 @@ void ed_speed_early(ed_app *a)
 static int built(int k)
 {
     switch (k) {
-#if defined(ED_HAVE_OGL) || defined(ED_HAVE_IGL)
+#if defined(ED_HAVE_OGL) || defined(ED_HAVE_IGL) || defined(ED_HAVE_XGL)
     case T_GL:
         return 1;
 #endif

@@ -24,7 +24,8 @@
  * is.  OpenGL draws nothing where another window covers its own, so
  * a frame drawn then is wrong there when it is uncovered: draw it
  * again.  Built only with ED_HAVE_OGL, or with ED_HAVE_IGL for IRIS GL
- * (r_igl.c), or with both (r_gl2.c); without them every call says no.
+ * (r_igl.c) or ED_HAVE_XGL for Sun's XGL (r_xgl.c), or with OpenGL and
+ * one of these (r_gl2.c); without them every call says no.
  */
 #ifndef ED_R_OGL_H
 #define ED_R_OGL_H
@@ -33,6 +34,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include "render/backend.h"
+#include "render/r_soft.h"
 
 typedef struct ed_ogl ed_ogl;
 
@@ -56,8 +58,9 @@ ed_ogl *ed_og_open(Display *dpy, Window win, Visual *vis,
    can't be, and why says why.  ed_og_there: its files are there. */
 int ed_og_load(char *why, size_t n);
 int ed_og_there(void);
-/* Where the program has both OpenGL and IRIS GL (r_gl2.c): IRIS GL is
-   asked first (1), or OpenGL (0, as at the start).  Else nothing. */
+/* Where the program has both OpenGL and IRIS GL or XGL (r_gl2.c): that
+   one is asked first (1), or OpenGL (0, as at the start).  Else
+   nothing. */
 void ed_og_prefer(int iris);
 
 const char *ed_og_name(const ed_ogl *g);
@@ -69,6 +72,23 @@ void ed_og_info(ed_ogl *g, ed_sbuf *b);
    renderers, the Indy's XL8); 2: all but the spans, on the Indy's
    XL24. */
 int ed_og_soft(const ed_ogl *g);
+
+/* The colors of a window with a colormap (8 planes), for the drivers
+   that draw in one (r_xgl.c): fn gives each color as r_soft.c gets it,
+   a 4 x 4 pattern of cells (xcolor.c's ed_xc_paint, ctx its palette).
+   Nothing for the others. */
+void ed_og_colors(ed_ogl *g, ed_paint_fn fn, void *ctx);
+
+/* 1: this driver paints its frames in order, without a depth buffer,
+   where it can (Sun's XGL, r_xgl.c): fast, a little wrong where faces
+   cross, and in coarse colors on 8 planes.  r_xwire.c then gives it
+   the quick frames of a moving view only, and r_soft.c draws the
+   others; told to draw (-gl), it draws them all. */
+int ed_og_paints(const ed_ogl *g);
+/* Such a driver: can it paint a frame of the faces pb for camera c?
+   1: the next begin() .. end() is that frame (pb stays as it is until
+   then).  0: no. */
+int ed_og_quick(ed_ogl *g, const ed_camera *c, const ed_pbatch *pb);
 
 /* One frame: begin(), the sky and ground in bands of rows y0 .. y1 - 1
    (0xRRGGBB), the batches, end().  A frame that stops early (new input)

@@ -2,7 +2,9 @@
  * r_gl2.h - OpenGL and IRIS GL in one program (r_gl2.c).
  *
  * r_ogl.c (OpenGL) and r_igl.c (IRIS GL, IBM's GL) both have r_ogl.h's
- * calls.  In a program built with both (ED_HAVE_OGL and ED_HAVE_IGL)
+ * calls; so has r_xgl.c (Sun's XGL), which then takes IRIS GL's place.
+ * In a program built with both (ED_HAVE_OGL and ED_HAVE_IGL or
+ * ED_HAVE_XGL)
  * each driver's calls get names of their own: a file sets ED_GL2_AS to
  * 1 (OpenGL: ed_o1_...) or 2 (IRIS GL: ed_o2_...) and includes this
  * file, then r_ogl.h.  ED_GL2_AS 0 takes the names back.  r_gl2.c has
@@ -20,6 +22,9 @@
 #define ed_og_name   ed_o1_name
 #define ed_og_info   ed_o1_info
 #define ed_og_soft   ed_o1_soft
+#define ed_og_colors ed_o1_colors
+#define ed_og_paints ed_o1_paints
+#define ed_og_quick  ed_o1_quick
 #define ed_og_begin  ed_o1_begin
 #define ed_og_band   ed_o1_band
 #define ed_og_faces  ed_o1_faces
@@ -38,6 +43,9 @@
 #define ed_og_name   ed_o2_name
 #define ed_og_info   ed_o2_info
 #define ed_og_soft   ed_o2_soft
+#define ed_og_colors ed_o2_colors
+#define ed_og_paints ed_o2_paints
+#define ed_og_quick  ed_o2_quick
 #define ed_og_begin  ed_o2_begin
 #define ed_og_band   ed_o2_band
 #define ed_og_faces  ed_o2_faces
@@ -56,6 +64,9 @@
 #undef ed_og_name
 #undef ed_og_info
 #undef ed_og_soft
+#undef ed_og_colors
+#undef ed_og_paints
+#undef ed_og_quick
 #undef ed_og_begin
 #undef ed_og_band
 #undef ed_og_faces

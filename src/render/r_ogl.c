@@ -9,7 +9,8 @@
  * on them.  Faces are culled and colored here (with r_soft.c's colors);
  * OpenGL transforms, clips, fills and tests depth.  Polygons with holes
  * or not convex go through the GLU tessellator.  Built with
- * ED_HAVE_OGL; with ED_HAVE_IGL r_igl.c has these calls (IRIS GL).
+ * ED_HAVE_OGL; with ED_HAVE_IGL r_igl.c has these calls (IRIS GL),
+ * with ED_HAVE_XGL r_xgl.c (Sun's XGL).
  *
  * Display lists: a batch with a key (the model's faces and edges) goes
  * into a list the second frame it comes unchanged, and later frames
@@ -23,13 +24,15 @@
 #include <string.h>
 #include <math.h>
 #include "port/ed_port.h"
-#if defined(ED_HAVE_OGL) && defined(ED_HAVE_IGL)
+#if defined(ED_HAVE_OGL) && \
+    (defined(ED_HAVE_IGL) || defined(ED_HAVE_XGL))
 #define ED_GL2_AS 1             /* both: these are ed_o1_... (r_gl2.h) */
 #include "render/r_gl2.h"
 #endif
 #include "render/r_ogl.h"
 
-#if !defined(ED_HAVE_OGL) && !defined(ED_HAVE_IGL)
+#if !defined(ED_HAVE_OGL) && !defined(ED_HAVE_IGL) && \
+    !defined(ED_HAVE_XGL)
 
 VisualID ed_og_visual(Display *dpy, int scr, int hard)
 {
@@ -82,6 +85,27 @@ int ed_og_soft(const ed_ogl *g)
 {
     ED_UNUSED(g);
     return 1;
+}
+
+void ed_og_colors(ed_ogl *g, ed_paint_fn fn, void *ctx)
+{
+    ED_UNUSED(g);
+    ED_UNUSED(fn);
+    ED_UNUSED(ctx);
+}
+
+int ed_og_paints(const ed_ogl *g)
+{
+    ED_UNUSED(g);
+    return 0;
+}
+
+int ed_og_quick(ed_ogl *g, const ed_camera *c, const ed_pbatch *pb)
+{
+    ED_UNUSED(g);
+    ED_UNUSED(c);
+    ED_UNUSED(pb);
+    return 0;
 }
 
 void ed_og_begin(ed_ogl *g, const ed_camera *c, int style)
@@ -335,7 +359,8 @@ static const char *gls(GLenum what)
 }
 
 /* 1: the renderer r draws on the CPU: Mesa's software ones, IBM's
-   Softgraphics ("IBM SoftRaster"), and the Indy's XL8 (NEWPORT: the
+   Softgraphics ("IBM SoftRaster"), Sun's on the boards without 3D
+   ("SUNWcg14 mmap software renderer"), and the Indy's XL8 (NEWPORT: the
    board fills spans, the CPU does the rest, depth too); 2: the XL24
    (NEWPORT 24), the same but with a 12-bit double-buffered RGB visual
    and overlay planes, so it can do without reading back.  Either way
@@ -343,7 +368,8 @@ static const char *gls(GLenum what)
 static int soft_renderer(const char *r)
 {
     if (strstr(r, "llvmpipe") != NULL || strstr(r, "softpipe") != NULL ||
-        strstr(r, "Soft") != NULL || strstr(r, "Mesa X11") != NULL)
+        strstr(r, "Soft") != NULL || strstr(r, "Mesa X11") != NULL ||
+        strstr(r, "software renderer") != NULL)
         return 1;
     if (strncmp(r, "NEWPORT 24", 10) == 0)
         return 2;
@@ -816,6 +842,27 @@ void ed_og_info(ed_ogl *g, ed_sbuf *b)
 int ed_og_soft(const ed_ogl *g)
 {
     return g->soft;
+}
+
+void ed_og_colors(ed_ogl *g, ed_paint_fn fn, void *ctx)
+{
+    ED_UNUSED(g);
+    ED_UNUSED(fn);
+    ED_UNUSED(ctx);
+}
+
+int ed_og_paints(const ed_ogl *g)
+{
+    ED_UNUSED(g);
+    return 0;
+}
+
+int ed_og_quick(ed_ogl *g, const ed_camera *c, const ed_pbatch *pb)
+{
+    ED_UNUSED(g);
+    ED_UNUSED(c);
+    ED_UNUSED(pb);
+    return 0;
 }
 
 void ed_og_close(ed_ogl *g)
@@ -1564,7 +1611,7 @@ int ed_og_read(ed_ogl *g, int x, int y, int w, int h, unsigned char *rgb)
     return glGetError() == GL_NO_ERROR;
 }
 
-#else /* ED_HAVE_IGL: r_igl.c */
+#else /* ED_HAVE_IGL: r_igl.c; ED_HAVE_XGL: r_xgl.c */
 
 extern int ed_og_none;
 
