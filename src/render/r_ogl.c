@@ -23,6 +23,10 @@
 #include <string.h>
 #include <math.h>
 #include "port/ed_port.h"
+#if defined(ED_HAVE_OGL) && defined(ED_HAVE_IGL)
+#define ED_GL2_AS 1             /* both: these are ed_o1_... (r_gl2.h) */
+#include "render/r_gl2.h"
+#endif
 #include "render/r_ogl.h"
 
 #if !defined(ED_HAVE_OGL) && !defined(ED_HAVE_IGL)
@@ -55,6 +59,11 @@ int ed_og_load(char *why, size_t n)
 int ed_og_there(void)
 {
     return 0;
+}
+
+void ed_og_prefer(int iris)
+{
+    ED_UNUSED(iris);
 }
 
 const char *ed_og_name(const ed_ogl *g)
@@ -136,6 +145,11 @@ void ed_og_close(ed_ogl *g)
 }
 
 #elif defined(ED_HAVE_OGL)
+
+void ed_og_prefer(int iris)
+{
+    ED_UNUSED(iris);
+}
 
 #ifdef ED_DL
 /* Sun's gl.h makes the vertex calls macros that go through the

@@ -4,13 +4,15 @@
 # the flag on to ld, so there a divide by zero traps).  -Olimit: the big
 # test functions get optimized too.  With gcc:
 #   make -f build.mk CC=gcc OPT='-O -mieee' WARN=-Wall all
+# OGLDEFS, OGLLIBS: config/osfgl.mk (OpenGL: osf1gl; loaded at run
+# time: osf1dl).  dlopen() is in libc.
 PLATFORM = osf1
 CC       = cc
-DEFS     = -DOC_OSF1
+DEFS     = -DOC_OSF1 $(OGLDEFS) $(DLDEFS)
 OPT      = -O -ieee -Olimit 2000
 WARN     = -std1
 XINC     =
 XLIBDIR  =
-XLIBS    = -lXm -lXt -lXext -lX11
+XLIBS    = $(OGLLIBS) -lXm -lXt -lXext -lX11
 SYSLIBS  = -lm
 LDFLAGS  =

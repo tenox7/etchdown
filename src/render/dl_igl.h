@@ -1,13 +1,14 @@
 /*
  * dl_igl.h - IRIS GL loaded at run time (cc -DED_DL): the functions
- * r_igl.c calls on IRIX, as pointers in one table, so that the program
- * starts on a machine without the library.
+ * r_igl.c calls, as pointers in one table, so that the program starts
+ * on a machine without the library.  Two lists: SGI's IRIS GL, and
+ * IBM's GL 3.2 on AIX (IBM_GL), with the types of each one's gl.h.
  *
  * For r_igl.c alone, after <gl/gl.h> and <gl/glws.h>.  As dl_ogl.h:
  * the file includes itself for its list, each function is declared
  * again from its line (a header that says something else is a compile
  * error) and its name becomes the table's pointer.  A new call in
- * r_igl.c needs a line in the list and a #define.
+ * r_igl.c needs a line in each list and a #define.
  */
 #ifndef F
 
@@ -41,14 +42,23 @@ static const size_t dl_ig_offs[] = {
 
 /* the library (see ed_dl_bind) */
 static const char *const dl_ig_libs[] = {
+#ifdef IBM_GL
+    "libgl.a(shr.o)",
+#else
     "libgl.so",
+#endif
     NULL
 };
 
+#ifdef IBM_GL
+#define winX          (*dl_ig.winX)
+#else
 #define GLXgetconfig  (*dl_ig.GLXgetconfig)
 #define GLXlink       (*dl_ig.GLXlink)
 #define GLXunlink     (*dl_ig.GLXunlink)
 #define GLXwinset     (*dl_ig.GLXwinset)
+#define frontface     (*dl_ig.frontface)
+#endif
 #define RGBmode       (*dl_ig.RGBmode)
 #define backbuffer    (*dl_ig.backbuffer)
 #define backface      (*dl_ig.backface)
@@ -69,7 +79,6 @@ static const char *const dl_ig_libs[] = {
 #define endline       (*dl_ig.endline)
 #define endpolygon    (*dl_ig.endpolygon)
 #define frontbuffer   (*dl_ig.frontbuffer)
-#define frontface     (*dl_ig.frontface)
 #define gconfig       (*dl_ig.gconfig)
 #define genobj        (*dl_ig.genobj)
 #define getdescender  (*dl_ig.getdescender)
@@ -105,7 +114,65 @@ static const char *const dl_ig_libs[] = {
 #define zfunction     (*dl_ig.zfunction)
 #define zwritemask    (*dl_ig.zwritemask)
 
-#else /* F: the list */
+#elif defined(IBM_GL) /* F: IBM's list */
+
+F(void, RGBmode, (void))
+F(void, backbuffer, (long))
+F(void, backface, (long))
+F(void, bgnclosedline, (void))
+F(void, bgnline, (void))
+F(void, bgnpolygon, (void))
+F(void, c3f, (Float32[3]))
+F(void, callobj, (long))
+F(void, charstr, (char *))
+F(void, closeobj, (void))
+F(void, cmov2, (Coord, Coord))
+F(void, cpack, (Uint32))
+F(void, deflinestyle, (Int16, Linestyle))
+F(void, defpattern, (Int16, Int16, Int16 *))
+F(void, delobj, (long))
+F(void, doublebuffer, (void))
+F(void, endclosedline, (void))
+F(void, endline, (void))
+F(void, endpolygon, (void))
+F(void, frontbuffer, (long))
+F(void, gconfig, (void))
+F(long, genobj, (void))
+F(Int32, getdescender, (void))
+F(Int32, getgdesc, (Int32))
+F(Int32, getheight, (void))
+F(Int32, gversion, (Char8[12]))
+F(void, linewidth, (Int16))
+F(void, lmbind, (Int32, Int32))
+F(void, lmcolor, (Int32))
+F(void, lmdef, (Int16, Int16, Int16, Float32[]))
+F(void, loadmatrix, (Matrix))
+F(void, lsetdepth, (Int32, Int32))
+F(void, lsrepeat, (Int32))
+F(void, makeobj, (long))
+F(void, mmode, (Int16))
+F(void, n3f, (Float32[3]))
+F(void, ortho2, (Coord, Coord, Coord, Coord))
+F(void, popmatrix, (void))
+F(void, pushmatrix, (void))
+F(void, rectf, (Coord, Coord, Coord, Coord))
+F(void, setlinestyle, (Int32))
+F(void, setpattern, (Int16))
+F(void, shademodel, (Int32))
+F(Int32, strwidth, (char *))
+F(void, subpixel, (long))
+F(void, swapbuffers, (void))
+F(void, v2f, (Float32[2]))
+F(void, v3d, (Float64[3]))
+F(void, viewport, (Screencoord, Screencoord, Screencoord, Screencoord))
+F(short, winX, (Display *, Window))
+F(void, winset, (Int32))
+F(void, zbuffer, (long))
+F(void, zclear, (void))
+F(void, zfunction, (Int32))
+F(void, zwritemask, (Int32))
+
+#else /* F: SGI's list */
 
 F(GLXconfig *, GLXgetconfig, (void *, long, GLXconfig *))
 F(long, GLXlink, (void *, GLXconfig *))

@@ -3,5 +3,5 @@
 # aix4igl".  GL 3.2 draws only on 3D boards (GTO, Gt4, GXT500, GXT800,
 # GXT1000, ...), in a 24-bit TrueColor visual; the X server needs
 # -x abx and -x mbx (AIX 4.3: -x dbe).
-OGLDEFS  = -DED_HAVE_IGL
-OGLLIBS  = -lgl
+IGLDEFS  = -DED_HAVE_IGL
+IGLLIBS  = -lgl

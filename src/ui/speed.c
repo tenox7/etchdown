@@ -196,6 +196,8 @@ int ed_speed_child(const char *display, const char *what)
         return 1;
     scr = DefaultScreen(dpy);
     hard = ed_vis_overlay(dpy, scr, 0, &ov) ? 2 : 1;
+    if (getenv("ETCHDOWN_SOFT") != NULL)        /* (a test) */
+        hard = 0;
     if (strcmp(what, "gl") == 0)
         id = ed_og_visual(dpy, scr, hard);
     else if (strcmp(what, "phigs") == 0)

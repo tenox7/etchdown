@@ -3,9 +3,8 @@
 
 PLATFORM = linux
 CC       = gcc
-# OpenGL (Mesa), to test r_ogl.c: make linux OGLDEFS=-DED_HAVE_OGL
-# OGLLIBS='-lGLU -lGL'; loaded at run time (src/port/dl.c): make linux
-# OGLDEFS=-DED_HAVE_OGL DLDEFS=-DED_DL DLSYS=-ldl
+# OpenGL (Mesa, config/linuxgl.mk): "make linuxgl"; loaded at run time
+# (src/port/dl.c, config/dl.mk): "make linuxdl".
 DEFS     = -DOC_LINUX -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=500 -DED_HAVE_XSHM \
            -DED_HAVE_SPNAV -DED_HAVE_XI $(OGLDEFS) $(DLDEFS)
 OPT      = -O2 -g -ffp-contract=off
@@ -15,3 +14,4 @@ XLIBDIR  =
 XLIBS    = $(OGLLIBS) -lXm -lXt -lXi -lXext -lX11
 SYSLIBS  = -lm $(DLSYS)
 LDFLAGS  =
+DLLIB    = -ldl

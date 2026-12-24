@@ -24,7 +24,7 @@
  * is.  OpenGL draws nothing where another window covers its own, so
  * a frame drawn then is wrong there when it is uncovered: draw it
  * again.  Built only with ED_HAVE_OGL, or with ED_HAVE_IGL for IRIS GL
- * (r_igl.c); without them every call says no.
+ * (r_igl.c), or with both (r_gl2.c); without them every call says no.
  */
 #ifndef ED_R_OGL_H
 #define ED_R_OGL_H
@@ -56,6 +56,9 @@ ed_ogl *ed_og_open(Display *dpy, Window win, Visual *vis,
    can't be, and why says why.  ed_og_there: its files are there. */
 int ed_og_load(char *why, size_t n);
 int ed_og_there(void);
+/* Where the program has both OpenGL and IRIS GL (r_gl2.c): IRIS GL is
+   asked first (1), or OpenGL (0, as at the start).  Else nothing. */
+void ed_og_prefer(int iris);
 
 const char *ed_og_name(const ed_ogl *g);
 /* All that OpenGL (or IRIS GL) says of itself and of its window, in

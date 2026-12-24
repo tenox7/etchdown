@@ -22,6 +22,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "port/ed_port.h"
+#if defined(ED_HAVE_OGL) && defined(ED_HAVE_IGL)
+#define ED_GL2_AS 2             /* both: these are ed_o2_... (r_gl2.h) */
+#include "render/r_gl2.h"
+#endif
 #include "render/r_ogl.h"
 
 #ifdef ED_HAVE_IGL
@@ -49,9 +53,9 @@
 #define PATTERN_16 16           /* (IBM's gl.h: the size only) */
 #endif
 
-/* IRIS GL loaded at run time on IRIX (dl_igl.h): from here on each of
-   its names is a pointer, good once bound() said yes. */
-#if defined(ED_DL) && !defined(IBM_GL)
+/* IRIS GL loaded at run time (dl_igl.h): from here on each of its
+   names is a pointer, good once bound() said yes. */
+#ifdef ED_DL
 #define DL_IGL
 #include "render/dl_igl.h"
 
@@ -92,6 +96,11 @@ int ed_og_there(void)
 }
 #endif
 
+void ed_og_prefer(int iris)
+{
+    ED_UNUSED(iris);
+}
+
 #define CHUNK  1024             /* edges between polls */
 #define ZPART  4096             /* depth kept between lines and faces:
                                    this part of the depth range */
@@ -130,7 +139,8 @@ struct ed_ogl {
     int              flip;      /* L_FACES has its faces turned over */
 };
 
-static Matrix ident = {       /* (IBM's loadmatrix() takes no const) */
+/* (IBM's loadmatrix() takes no const, SGI's takes one: through void *) */
+static Matrix ident = {
     { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f },
     { 0.0f, 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }
 };
@@ -255,6 +265,10 @@ static int gl_works(Display *dpy, int scr, Visual *vis, int d)
         return works;
     asked = XVisualIDFromVisual(vis);
     works = 0;
+#ifdef DL_IGL
+    if (!bound(NULL, 0))
+        return 0;
+#endif
     XSync(dpy, False);
     pid = fork();
     if (pid == 0) {
@@ -749,7 +763,7 @@ void ed_og_begin(ed_ogl *g, const ed_camera *c, int style)
     /* the sky and ground: rows of the view, the top one first, each
        pixel's center on whole numbers */
     ortho2(-0.5f, (float)c->w - 0.5f, (float)c->h - 0.5f, -0.5f);
-    loadmatrix(ident);
+    loadmatrix((void *)ident);
     zbuffer(FALSE);
     setpattern(0);
     setlinestyle(0);
@@ -996,7 +1010,7 @@ static void build_faces(ed_ogl *g, const ed_pbatch *pb, unsigned long sky)
 static void light(void)
 {
     pushmatrix();
-    loadmatrix(ident);
+    loadmatrix((void *)ident);
     lmbind(LIGHT0, 1);
     popmatrix();
 }
@@ -1334,7 +1348,7 @@ static void overlays(ed_ogl *g, const ed_oitem *o, int n)
     /* the view's pixels, the top row first, each one's center on whole
        numbers */
     ortho2(-0.5f, (float)g->cam->w - 0.5f, (float)g->cam->h - 0.5f, -0.5f);
-    loadmatrix(ident);
+    loadmatrix((void *)ident);
     zbuffer(FALSE);
     setpattern(0);
     for (i = 0; i < n; i++) {
