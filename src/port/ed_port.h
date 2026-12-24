@@ -8,7 +8,7 @@
 #include <stdarg.h>
 #include "port/ed_types.h"
 
-#define ED_VERSION "0.0.12"
+#define ED_VERSION "0.0.13"
 
 /* The SGI logo demo scene (demoscn.c, Debug > Scenes) is in IRIX builds
    only.  cc -DED_SGI_LOGO puts it in another build, to test it. */
