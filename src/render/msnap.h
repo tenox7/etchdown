@@ -63,6 +63,7 @@ typedef struct {
        then this view's lines of them (ed_ms_dims), by class */
     ed_v3    *dmp;
     ed_u8    *dmc;
+    ed_u8    *dmk;              /* 0 a length, 1 a radius, 2 a diameter */
     ed_h     *dmh;
     int       ndm, capdm;
     int       units, prec;              /* the model's, for their texts */

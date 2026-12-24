@@ -1,0 +1,33 @@
+/* XPM */
+/* EtchDown icon "arc3": original art */
+static const char *const arc3_xpm[] = {
+"24 24 4 1",
+"  c None",
+"d c #707070",
+"g c #00A000",
+"k c #000000",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"                        ",
+"        kkkkkkkk        ",
+"      kkkkkgkkkkkk      ",
+"    kkkkkkkkk kkkkkk    ",
+"   kkkk          kkkk   ",
+"  kkkk            kkkk  ",
+"  kkk              kkk  ",
+" kkk                kkk ",
+" kkk                kkk ",
+" kgk                kgk ",
+" kkk                kkk ",
+"                        ",
+"                        ",
+"                        ",
+"                        "
+};

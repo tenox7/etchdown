@@ -138,6 +138,12 @@ int ed_g_clone(ed_eset *dst, ed_eset *src, const ed_h *edges, int ne,
             ed_v3 xp[2], off;
 
             off = ed_m4_dir(M, x->off);
+            if (x->cu != 0) {           /* a radius: of the curve's copy */
+                if (um[x->cu] != 0)
+                    ed_g_mkdimr(dst, um[x->cu], off,
+                                (x->fl & ED_X_DIA) != 0);
+                continue;
+            }
             for (k = 0; k < 2; k++) {
                 xv[k] = x->v[k] != 0 ? vm[x->v[k]] : 0;
                 xp[k] = ed_m4_point(M, ed_g_dimend(src, (ed_h)i, k));

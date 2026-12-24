@@ -111,6 +111,11 @@ int  ed_md_del_guides(ed_model *m);    /* all of them */
    ED_G_SHORT: a and b are one point. */
 int  ed_md_dimension(ed_model *m, ed_v3 a, ed_h va, ed_v3 b, ed_h vb,
                      ed_v3 off);
+/* The radius (dia 1: the diameter) of curve cu of the active set, an
+   arc or a circle, as a dimension drawn toward dir.  It follows the
+   curve and goes with it.  ED_G_SHORT: dir is no direction in the
+   curve's plane. */
+int  ed_md_dim_radial(ed_model *m, ed_h cu, ed_v3 dir, int dia);
 /* Section planes (UX_SPEC 8).  They are the model's own: in the root
    set, in world coordinates, whatever context is open; they can be
    selected only there.  The active one cuts the picture: what lies on

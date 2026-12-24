@@ -233,6 +233,8 @@ void ed_g_dump(ed_eset *s, ed_sbuf *b)
                      x->v[1] != 0 ? 'v' : 'p', clean(p1.x), clean(p1.y),
                      clean(p1.z), clean(x->off.x), clean(x->off.y),
                      clean(x->off.z));
+        if (x->cu != 0)         /* a radius, a diameter */
+            ed_sb_add(&t, (x->fl & ED_X_DIA) ? " d" : " r");
         lines[k++] = ed_strdup(t.s);
         ed_sb_free(&t);
     }

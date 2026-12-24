@@ -1,0 +1,33 @@
+/* XPM */
+/* EtchDown icon "arcCenter": original art */
+static const char *const arcc_xpm[] = {
+"24 24 4 1",
+"  c None",
+"d c #707070",
+"g c #00A000",
+"k c #000000",
+"                        ",
+"                        ",
+"                        ",
+"   kkk                  ",
+"   kgkkkkkk             ",
+"   kkkkkkkkkk           ",
+"         kkkkk          ",
+"           kkkkk        ",
+"    d        kkkk       ",
+"    d         kkk       ",
+"               kkk      ",
+"                kkk     ",
+"    d           kkk     ",
+"    d            kkk    ",
+"                 kkk    ",
+"                  kk    ",
+"    d             kk    ",
+"    d             kk    ",
+"   kkk            kkk   ",
+"   kgkdd  dd  dd  kgk   ",
+"   kkk            kkk   ",
+"                        ",
+"                        ",
+"                        "
+};

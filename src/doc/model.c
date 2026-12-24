@@ -751,6 +751,21 @@ int ed_md_dimension(ed_model *m, ed_v3 a, ed_h va, ed_v3 b, ed_h vb,
     return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
 }
 
+int ed_md_dim_radial(ed_model *m, ed_h cu, ed_v3 dir, int dia)
+{
+    const ed_gcurve *u;
+
+    if (!ed_g_alive(m->as, ED_GU, cu))
+        return ED_G_FAIL;
+    u = ED_GUP(m->as, cu);
+    dir = ed_v3_sub(dir, ed_v3_scale(u->n, ed_v3_dot(dir, u->n)));
+    if (ed_v3_len(dir) < m->as->tol)
+        return ED_G_SHORT;
+    ed_md_begin(m, "Dimension");
+    ed_g_mkdimr(m->as, cu, dir, dia);
+    return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
+}
+
 int ed_md_del_guides(ed_model *m)
 {
     int i;

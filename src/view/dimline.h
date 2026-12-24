@@ -20,8 +20,10 @@ int  ed_dm_place(ed_v3 a, ed_v3 b, ed_v3 off, ed_v3 *a1, ed_v3 *b1);
 
 /* The lines of the dimension from a to b, as camera c sees it, each
    one given to fn.  text (NULL: none) is its length: digits, '.', '-',
-   '~', ''', '"', blanks and the letters of mm, cm and m. */
+   '~', ''', '"', blanks and the letters of mm, cm and m; R before a
+   radius, D (drawn as the diameter sign) before a diameter.  one: an
+   arrow head at b only (a radius, from the center a). */
 void ed_dm_lines(const ed_camera *c, ed_v3 a, ed_v3 b, ed_v3 off,
-                 const char *text, ed_dm_fn fn, void *ctx);
+                 const char *text, int one, ed_dm_fn fn, void *ctx);
 
 #endif

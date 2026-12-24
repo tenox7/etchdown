@@ -839,6 +839,12 @@ void ed_g_curve_gc(ed_eset *s)
     for (i = 1; i < n; i++)
         if ((GU(i)->fl & ED_ALIVE) && !used[i])
             pfree(s, ED_GU, (ed_h)i);
+    /* a radius or diameter goes with its curve */
+    for (i = 1; s->p[ED_GX].live > 0 && i < ED_GN(s, ED_GX); i++)
+        if ((ED_GXP(s, i)->fl & ED_ALIVE) && ED_GXP(s, i)->cu != 0 &&
+            ((int)ED_GXP(s, i)->cu >= n ||
+             !(GU(ED_GXP(s, i)->cu)->fl & ED_ALIVE)))
+            pfree(s, ED_GX, (ed_h)i);
     ed_free(used);
 }
 
@@ -915,6 +921,7 @@ static void put_dim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
             d->p[k] = p[k];
     }
     d->off = off;
+    d->cu = 0;
 }
 
 ed_h ed_g_mkdim(ed_eset *s, const ed_h *v, const ed_v3 *p, ed_v3 off)
@@ -938,13 +945,51 @@ void ed_g_setdim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
     put_dim(s, x, v, p, off);
 }
 
+ed_h ed_g_mkdimr(ed_eset *s, ed_h cu, ed_v3 dir, int dia)
+{
+    ed_h h = palloc(s, ED_GX);
+    ed_gdim *d = ED_GXP(s, h);
+
+    d->v[0] = d->v[1] = 0;
+    d->p[0] = d->p[1] = ed_v3_make(0.0, 0.0, 0.0);
+    d->off = dir;
+    d->cu = cu;
+    d->fl = ED_ALIVE | (dia ? ED_X_DIA : 0);
+    return h;
+}
+
 ed_v3 ed_g_dimend(const ed_eset *s, ed_h x, int i)
 {
     const ed_gdim *d = ED_GXP(s, x);
+    const ed_gcurve *u;
+    ed_v3 t;
 
+    if (d->cu != 0) {
+        /* on the curve where off points, in the curve's plane; the
+           other end: the center, or the curve's far side */
+        u = ED_GUP(s, d->cu);
+        t = ed_v3_sub(d->off, ed_v3_scale(u->n, ed_v3_dot(d->off, u->n)));
+        if (ed_v3_len(t) < 1e-9)
+            t = u->x;
+        t = ed_v3_scale(ed_v3_norm(t), u->r);
+        if (i == 1)
+            return ed_v3_add(u->c, t);
+        if (d->fl & ED_X_DIA)
+            return ed_v3_sub(u->c, t);
+        return u->c;
+    }
     if (d->v[i] != 0)
         return ED_GVP(s, d->v[i])->p;
     return d->p[i];
+}
+
+ed_v3 ed_g_dimoff(const ed_eset *s, ed_h x)
+{
+    const ed_gdim *d = ED_GXP(s, x);
+
+    if (d->cu != 0)
+        return ed_v3_make(0.0, 0.0, 0.0);
+    return d->off;
 }
 
 ed_h ed_g_mksect(ed_eset *s, ed_v3 p, ed_v3 n, ed_u32 fl)

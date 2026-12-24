@@ -6,6 +6,8 @@
 #include "cmd/icon.h"
 
 #include "ui/icons/arc.xpm"
+#include "ui/icons/arcc.xpm"
+#include "ui/icons/arc3.xpm"
 #include "ui/icons/back.xpm"
 #include "ui/icons/circle.xpm"
 #include "ui/icons/eraser.xpm"
@@ -60,6 +62,7 @@ typedef struct {
 static const entry icons[] = {
     { "select", select_xpm }, { "eraser", eraser_xpm },
     { "line", line_xpm }, { "arc", arc_xpm },
+    { "arcCenter", arcc_xpm }, { "arc3", arc3_xpm },
     { "rectangle", rect_xpm }, { "circle", circle_xpm },
     { "polygon", polygon_xpm }, { "pushpull", pushpull_xpm },
     { "offset", offset_xpm }, { "move", move_xpm },

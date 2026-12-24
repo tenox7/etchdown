@@ -1,0 +1,98 @@
+# Arc (from the center) and 3 Point Arc: clicks and typed values, the
+# way round, more than half a circle, segments, redo with a new value.
+size 800 600
+view top
+tool arcc
+expect hint arcc0
+click @0,0,0
+expect hint arcc1
+# the radius, typed: toward the pointer
+move @30,0,0
+type 40
+expect hint arcc2
+# the end: a quarter round
+move @0,30,0
+expect vcb 90.0
+click @0,30,0
+expect hint arcc0
+expect counts 13 12 0
+expect vertex 40,0,0
+expect vertex 0,40,0
+expect valid
+# typed right after: the angle again, then the segments
+type 180
+expect counts 13 12 0
+expect vertex -40,0,0
+type 24s
+expect counts 25 24 0
+expect vertex -40,0,0
+expect vertex 0,40,0
+# round the other way, more than half a circle: the angle goes on
+# past 180 as the pointer goes round
+click @0,100,0
+move @30,100,0
+type 30
+move @0,70,0
+expect vcb 90.0
+move @-30,100,0
+expect vcb 180.0
+move @0,130,0
+expect vcb 270.0
+click @0,130,0
+expect counts 50 48 0
+expect valid
+tool select
+click @-30,100,0
+expect info Arc: radius 30.0mm, 24 segments
+tool arcc
+# a typed angle while the arc is open
+click @100,100,0
+click @120,100,0
+move @120,110,0
+type 45
+expect counts 75 72 0
+# Esc gives it up
+click @200,200,0
+expect hint arcc1
+esc
+expect hint arcc0
+expect counts 75 72 0
+
+# 3 Point Arc: half a circle through two corners of a rectangle and
+# the middle of its far side (the points are exact there)
+tool rect
+click @-40,0,0
+move @-70,-15,0
+type 40,20
+expect vertex -80,-20,0
+expect counts 78 76 1
+tool arc3
+expect hint arct0
+click @-80,-20,0
+expect hint arct1
+click @-60,0,0
+expect hint arct2
+click @-40,-20,0
+expect hint arct0
+expect vertex -60,0,0
+expect valid
+tool select
+click @-74.14,-5.86,0
+expect info Arc: radius 20.0mm, 24 segments
+expect info Center: -60.0mm, -20.0mm, 0.0mm
+# three points in a line make no arc
+tool arc3
+click @200,0,0
+click @210,0,0
+click @220,0,0
+expect hint arct2
+esc
+expect hint arct0
+# a typed distance to the second point
+click @0,-50,0
+move @0,-80,0
+type 20
+expect hint arct2
+click @20,-70,0
+expect hint arct0
+expect valid

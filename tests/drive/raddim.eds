@@ -1,0 +1,80 @@
+# Radius and diameter dimensions: the Dimension tool on a circle and on
+# an arc, Entity Info, they follow the curve and go with it, undo, save
+# and open.
+size 800 600
+view top
+tool circle
+click @0,0,0
+type 30
+expect counts 24 24 1
+tool dimension
+expect hint dim0
+# a click on the circle (the middle of one of its 24 sides): its
+# diameter; then where it points
+click @29.49,3.88,0
+expect hint dim3
+expect vcb 60.0mm
+move @50,0,0
+click @50,0,0
+expect hint dim0
+expect dims 1
+expect valid
+tool select
+move 5,5
+style wire
+expect stroke @-24,0,0 @-6,0,0 #000000
+click @-15,0,0
+expect sel 1
+expect info Dimension
+expect info Diameter: 60.0mm
+# an arc: its radius
+tool arcc
+click @100,0,0
+move @130,0,0
+type 30
+move @100,30,0
+click @100,30,0
+expect counts 37 36 1
+tool dimension
+click @129.87,1.96,0
+expect hint dim3
+expect vcb 30.0mm
+move @130,30,0
+click @130,30,0
+expect dims 2
+expect valid
+tool select
+click @110.6,10.6,0
+expect sel 1
+expect info Radius: 30.0mm
+# the arc erased: its radius goes with it; undo
+select none
+click @110.6,28.1,0
+expect info Arc: radius 30.0mm
+tclick @110.6,28.1,0
+erase
+expect dims 1
+undo
+expect dims 2
+# the circle moved: its diameter goes along
+select none
+tclick @20,20,0
+tool move
+click @0,0,0
+move @0,-40,0
+type 50
+expect valid
+tool select
+select none
+move 5,5
+expect stroke @-24,-50,0 @-6,-50,0 #000000
+# save and open
+save etdraddim.etd
+open etdraddim.etd
+expect dims 2
+expect valid
+expect stroke @-24,-50,0 @-6,-50,0 #000000
+click @-15,-50,0
+expect info Diameter: 60.0mm
+style shaded
+shot etdraddim1.ppm

@@ -19,7 +19,8 @@ static const char *const deflt[ED_IW_COUNT] = {
     "Guide", "Guide Point", "guides", "Position", "Solid Group", "Volume",
     "Mass", "Component", "Solid Component", "Definition", "In model",
     "Tag", "Material", "Front", "Back", "Default", "Dimension",
-    "dimensions", "Section Plane", "section planes", "Active cut"
+    "dimensions", "Section Plane", "section planes", "Active cut",
+    "Diameter", "Radius"
 };
 
 
@@ -234,7 +235,9 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
             ed_sb_printf(b, "%d %s\n", nx, word(w, ED_IW_DIMS));
         } else {
             ed_sb_printf(b, "%s\n%s: ", word(w, ED_IW_DIM),
-                         word(w, ED_IW_LENGTH));
+                         word(w, ED_GXP(s, x)->cu == 0 ? ED_IW_LENGTH :
+                              (ED_GXP(s, x)->fl & ED_X_DIA) ?
+                              ED_IW_DIAMETER : ED_IW_DRADIUS));
             len(m, b, ed_v3_dist(ed_m4_point(&m->axf,
                                              ed_g_dimend(s, x, 0)),
                                  ed_m4_point(&m->axf,

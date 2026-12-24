@@ -6,6 +6,10 @@
  * over it.  A typed length is how far the line lies from the two
  * points.  An end on a vertex stays on it: the dimension then follows
  * the model.  Arrows lock an axis.
+ *
+ * A click on an arc gives its radius, on a circle its diameter: then
+ * move to where the dimension points, and click.  It follows the
+ * curve, and goes with it.
  */
 #include <string.h>
 #include <math.h>
@@ -13,7 +17,9 @@
 #include "tool/tool.h"
 #include "view/dimline.h"
 
-static int st;                  /* 0: first end; 1: second; 2: the line */
+static int st;                  /* 0: first end; 1: second; 2: the line;
+                                   3: where a radius points */
+static ed_h rcu;                /* st 3: the curve */
 static ed_v3 a, b;
 static ed_h va, vb;             /* their vertices, 0: none */
 static ed_v3 at;                /* where the line would lie */
@@ -33,6 +39,33 @@ static ed_h vertex(ed_tctx *c)
            ed_g_alive(c->m->as, ED_GV, cur.ent) ? cur.ent : 0;
 }
 
+/* The arc or circle the pointer is on, or 0: on one of its edges, or
+   on a corner between two of them (not on an arc's end). */
+static ed_h curve_at(ed_tctx *c)
+{
+    ed_eset *s = c->m->as;
+    ed_h cu = 0, e, e2;
+
+    if (cur.grp || cur.ent == 0)
+        return 0;
+    if ((cur.type == ED_INF_ONEDGE || cur.type == ED_INF_MIDPOINT) &&
+        ed_g_alive(s, ED_GE, cur.ent)) {
+        cu = ED_GEP(s, cur.ent)->cu;
+    } else if (cur.type == ED_INF_ENDPOINT &&
+               ed_g_alive(s, ED_GV, cur.ent) &&
+               ed_g_valence(s, cur.ent) == 2) {
+        e = ED_GVP(s, cur.ent)->e;
+        e2 = ed_g_dnext(s, e, cur.ent);
+        if (ED_GEP(s, e)->cu == ED_GEP(s, e2)->cu)
+            cu = ED_GEP(s, e)->cu;
+    }
+    if (cu == 0 || !ed_g_alive(s, ED_GU, cu) ||
+        (ED_GUP(s, cu)->kind != ED_CU_ARC &&
+         ED_GUP(s, cu)->kind != ED_CU_CIRCLE))
+        return 0;
+    return cu;
+}
+
 static void infer(ed_tctx *c)
 {
     ed_v3 m;
@@ -43,6 +76,21 @@ static void infer(ed_tctx *c)
                  &m, &lock, c->hidden, &cur);
         at = cur.p;
         return;
+    }
+    if (st == 3) {
+        /* in the curve's plane */
+        if (!ed_g_alive(c->m->as, ED_GU, rcu)) {
+            st = 0;
+        } else {
+            lock.on = 3;
+            lock.pl = ed_plane_make(ED_GUP(c->m->as, rcu)->c,
+                                    ED_GUP(c->m->as, rcu)->n);
+            ed_infer(c->ic, c->m->as, c->cam, (double)lx, (double)ly,
+                     c->ap, NULL, &lock, c->hidden, &cur);
+            lock.on = 0;
+            at = cur.p;
+            return;
+        }
     }
     ed_infer(c->ic, c->m->as, c->cam, (double)lx, (double)ly, c->ap,
              st ? &a : NULL, &lock, c->hidden, &cur);
@@ -70,6 +118,22 @@ static void show(ed_tctx *c)
                             ED_TOOL_OV);
     if (st == 0)
         return;
+    if (st == 3) {
+        const ed_gcurve *u = ED_GUP(c->m->as, rcu);
+        ed_v3 d = ed_v3_sub(at, u->c);
+
+        d = ed_v3_sub(d, ed_v3_scale(u->n, ed_v3_dot(d, u->n)));
+        if (ed_v3_len(d) < c->m->as->tol)
+            return;
+        d = ed_v3_scale(ed_v3_norm(d), u->r);
+        /* (not ?: : IRIX 5's cc refuses it when one struct is const) */
+        a1 = u->c;
+        if (u->kind == ED_CU_CIRCLE)
+            a1 = ed_v3_sub(u->c, d);
+        ed_tl_line3(c, a1, ed_v3_add(u->c, d), ED_COL_EDGE, 1);
+        ed_tl_length(c, u->kind == ED_CU_CIRCLE ? 2.0 * u->r : u->r);
+        return;
+    }
     if (st == 1) {
         i = c->nov;
         ed_tl_line3(c, a, cur.p, cur.axis >= 0 ? ED_COL_RED + cur.axis :
@@ -121,8 +185,27 @@ static void press(ed_tctx *c)
 {
     const ed_gedge *e;
 
+    if (st == 3) {
+        /* the radius of an arc, the diameter of a circle */
+        const ed_gcurve *u = ED_GUP(c->m->as, rcu);
+        int rc;
+
+        rc = ed_md_dim_radial(c->m, rcu, ed_v3_sub(at, u->c),
+                              u->kind == ED_CU_CIRCLE);
+        if (rc == ED_G_SHORT)
+            return;
+        start(c);
+        if (rc == ED_G_FAIL)
+            c->refused = 1;
+        return;
+    }
     if (st == 0) {
-        if (cur.type == ED_INF_ONEDGE && !cur.grp && cur.ent != 0 &&
+        if ((rcu = curve_at(c)) != 0) {
+            /* an arc or a circle: its radius */
+            st = 3;
+            lock.on = 0;
+            c->hint = ED_HINT_DIM3;
+        } else if (cur.type == ED_INF_ONEDGE && !cur.grp && cur.ent != 0 &&
             ed_g_alive(c->m->as, ED_GE, cur.ent)) {
             /* an edge: its two ends */
             e = ED_GEP(c->m->as, cur.ent);

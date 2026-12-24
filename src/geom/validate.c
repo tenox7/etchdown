@@ -803,6 +803,9 @@ static int check(ed_eset *s, const ed_jrnl *j, char *msg, int msz)
 
         if (!alive(s, ED_GX, (ed_h)k))
             continue;
+        if (x->cu != 0 && ((int)x->cu >= ED_GN(s, ED_GU) ||
+                           !alive(s, ED_GU, x->cu)))
+            r = bad(&V, "dimension %d: of a dead curve", k);
         for (i = 0; !r && i < 2; i++)
             if (x->v[i] != 0 && ((int)x->v[i] >= ED_GN(s, ED_GV) ||
                                  !alive(s, ED_GV, x->v[i])))

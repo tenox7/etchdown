@@ -38,7 +38,7 @@ TOOL_O = src/tool/tool.o src/tool/select.o src/tool/line.o \
          src/tool/info.o src/tool/scale.o src/tool/protract.o \
          src/tool/offset.o src/tool/paste.o src/tool/bed.o \
          src/tool/followme.o src/tool/solidtl.o src/tool/bucket.o \
-         src/tool/dimtool.o src/tool/secttool.o
+         src/tool/dimtool.o src/tool/secttool.o src/tool/arcs.o
 REND_O = src/render/xcolor.o src/render/r_xwire.o src/render/r_pex.o \
          src/render/r_ogl.o src/render/r_igl.o src/render/r_gl2.o \
          src/render/r_xgl.o src/render/r_phigs.o src/render/overlay.o
@@ -86,7 +86,8 @@ ICONS  = src/ui/icons/arc.xpm src/ui/icons/back.xpm \
          src/ui/icons/erase.xpm src/ui/icons/undo.xpm \
          src/ui/icons/redo.xpm src/ui/icons/parallel.xpm \
          src/ui/icons/persp.xpm src/ui/icons/dimens.xpm \
-         src/ui/icons/section.xpm
+         src/ui/icons/section.xpm src/ui/icons/arcc.xpm \
+         src/ui/icons/arc3.xpm
 
 HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/math/mat.h src/math/plane.h src/math/bbox.h \

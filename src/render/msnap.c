@@ -56,6 +56,7 @@ void ed_ms_free(ed_msnap *ms)
     ed_free(ms->ef);
     ed_free(ms->dmp);
     ed_free(ms->dmc);
+    ed_free(ms->dmk);
     ed_free(ms->dmh);
     ed_free(ms->dmv);
     ed_free(ms->dml[0]);
@@ -896,13 +897,16 @@ static void dims_of(ed_msnap *ms, ed_model *m, ed_eset *s, const ed_m4 *M,
             ms->dmp = (ed_v3 *)ed_realloc(ms->dmp, (size_t)ms->capdm * 3 *
                                           sizeof(ed_v3));
             ms->dmc = (ed_u8 *)ed_realloc(ms->dmc, (size_t)ms->capdm);
+            ms->dmk = (ed_u8 *)ed_realloc(ms->dmk, (size_t)ms->capdm);
             ms->dmh = (ed_h *)ed_realloc(ms->dmh, (size_t)ms->capdm *
                                          sizeof(ed_h));
         }
         p = ms->dmp + 3 * ms->ndm;
         p[0] = ed_m4_point(M, ed_g_dimend(s, (ed_h)i, 0));
         p[1] = ed_m4_point(M, ed_g_dimend(s, (ed_h)i, 1));
-        p[2] = ed_m4_dir(M, ED_GXP(s, i)->off);
+        p[2] = ed_m4_dir(M, ed_g_dimoff(s, (ed_h)i));
+        ms->dmk[ms->ndm] = (ed_u8)(ED_GXP(s, i)->cu == 0 ? 0 :
+                                   (ED_GXP(s, i)->fl & ED_X_DIA) ? 2 : 1);
         ms->dmh[ms->ndm] = st == ACTIVE ? (ed_h)i : 0;
         ms->dmc[ms->ndm++] = (ed_u8)(st == OUTSIDE ? 1 :
                                      st == ACTIVE &&
@@ -1100,16 +1104,22 @@ void ed_ms_dims(ed_msnap *ms, const ed_camera *c)
     char text[64];
     const ed_v3 *p;
     dmctx d;
-    int i;
+    int i, k;
 
     ms->ndmv = ms->ndml[0] = ms->ndml[1] = ms->ndml[2] = 0;
     d.ms = ms;
     for (i = 0; i < ms->ndm; i++) {
         p = ms->dmp + 3 * i;
         d.cls = ms->dmc[i];
-        ed_vcb_fmt(ed_v3_dist(p[0], p[1]), ms->units, ms->prec, text,
-                   (int)sizeof text);
-        ed_dm_lines(c, p[0], p[1], p[2], text, dim_seg, &d);
+        k = 0;
+        if (ms->dmk[i] != 0) {          /* "R 12.5mm": a radius */
+            text[k++] = ms->dmk[i] == 2 ? 'D' : 'R';
+            text[k++] = ' ';
+        }
+        ed_vcb_fmt(ed_v3_dist(p[0], p[1]), ms->units, ms->prec, text + k,
+                   (int)sizeof text - k);
+        ed_dm_lines(c, p[0], p[1], p[2], text, ms->dmk[i] == 1, dim_seg,
+                    &d);
     }
     for (i = 0; i < 3; i++) {
         ms->dmb[i].v = ms->dmv;

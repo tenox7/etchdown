@@ -614,7 +614,7 @@ int ed_pick_dim(const ed_camera *c, ed_eset *s, double sx, double sy,
             continue;
         a = ed_g_dimend(s, (ed_h)i, 0);
         b = ed_g_dimend(s, (ed_h)i, 1);
-        if (!ed_dm_place(a, b, ED_GXP(s, i)->off, &a1, &b1))
+        if (!ed_dm_place(a, b, ed_g_dimoff(s, (ed_h)i), &a1, &b1))
             continue;
         dd = seg_dist(c, a1, b1, sx, sy);
         dd = ED_MIN(dd, seg_dist(c, a, a1, sx, sy));

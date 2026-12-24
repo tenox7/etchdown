@@ -144,7 +144,8 @@ static const char *const hint_nm[ED_HINT_COUNT] = {
     "prot0", "prot1", "prot2", "offset0", "offset1", "paste", "pushlim",
     "follow0", "follow1", "solid0", "solid1", "cut0", "cut1", "notsolid",
     "solidempty", "solidfail", "nocut", "paint", "dim0", "dim1", "dim2",
-    "sect0", "sect1"
+    "sect0", "sect1", "arcc0", "arcc1", "arcc2", "arct0", "arct1", "arct2",
+    "dim3"
 };
 static const char *const label_nm[ED_VL_COUNT] = {
     "Measurements", "Length", "Dimensions", "Radius", "Sides", "Bulge",
@@ -178,7 +179,8 @@ static const struct {
     { "subtract", &ed_tool_subtract }, { "trim", &ed_tool_trim },
     { "split", &ed_tool_split }, { "shell", &ed_tool_shell },
     { "bucket", &ed_tool_bucket }, { "dimension", &ed_tool_dim },
-    { "section", &ed_tool_sect },
+    { "section", &ed_tool_sect }, { "arcc", &ed_tool_arcc },
+    { "arc3", &ed_tool_arc3 },
     { NULL, NULL }
 };
 

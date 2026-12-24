@@ -50,6 +50,8 @@ static const glyph font[] = {
     { '"', 2, "0604 2624" },
     { 'm', 4, "0004 03142320 23344340" },
     { 'c', 4, "4334140301103041" },
+    { 'R', 4, "00063645443303 2340" },
+    { 'D', 4, "110204153544423111 0046" },   /* the diameter sign */
     { ' ', 2, "" }
 };
 
@@ -180,7 +182,7 @@ static void strokes(const tplane *t, const char *text, double x, double y,
 }
 
 void ed_dm_lines(const ed_camera *c, ed_v3 a, ed_v3 b, ed_v3 off,
-                 const char *text, ed_dm_fn fn, void *ctx)
+                 const char *text, int one, ed_dm_fn fn, void *ctx)
 {
     ed_v3 a1, b1, u, o, on, m, org, dir;
     tplane t;
@@ -207,7 +209,8 @@ void ed_dm_lines(const ed_camera *c, ed_v3 a, ed_v3 b, ed_v3 off,
            ed_v3_add(b1, ed_v3_scale(on, EXT_OVER * k)));
     }
     fn(ctx, a1, b1);
-    arrow(c, a1, u, fn, ctx);
+    if (!one)
+        arrow(c, a1, u, fn, ctx);
     arrow(c, b1, ed_v3_scale(u, -1.0), fn, ctx);
     if (text == NULL || text[0] == '\0')
         return;

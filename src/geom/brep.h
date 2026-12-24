@@ -121,11 +121,17 @@ typedef struct {
    line beside them.  An end is the vertex v[i], and moves with it, or
    with v[i] 0 the point p[i]; when its vertex goes, the end stays where
    it was (ed_g_kvert).  off: from the ends to the dimension line (what
-   of it lies across the two ends counts).  Not part of the solid. */
+   of it lies across the two ends counts).  Not part of the solid.
+   With cu not 0 it is the radius of that curve (an arc, a circle), or
+   with ED_X_DIA its diameter: a line from the center, or from the far
+   side, to the curve where off points (what of off lies in the
+   curve's plane); v and p are not used.  It goes with its curve. */
+#define ED_X_DIA 0x0002u
 typedef struct {
     ed_v3  p[2];
     ed_v3  off;
     ed_h   v[2];
+    ed_h   cu;
     ed_u32 fl;
 } ed_gdim;
 
@@ -316,8 +322,12 @@ ed_h ed_g_mkdim(ed_eset *s, const ed_h *v, const ed_v3 *p, ed_v3 off);
 void ed_g_kdim(ed_eset *s, ed_h x);
 void ed_g_setdim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
                  ed_v3 off);
-/* where end i of dimension x is now */
+/* a radius (dia 1: diameter) of curve cu, drawn toward dir */
+ed_h ed_g_mkdimr(ed_eset *s, ed_h cu, ed_v3 dir, int dia);
+/* where end i of dimension x is now, and from its ends to its line
+   (a radius, a diameter: none) */
 ed_v3 ed_g_dimend(const ed_eset *s, ed_h x, int i);
+ed_v3 ed_g_dimoff(const ed_eset *s, ed_h x);
 /* section planes (n is made unit; fl: ED_S_ACTIVE or 0) */
 ed_h ed_g_mksect(ed_eset *s, ed_v3 p, ed_v3 n, ed_u32 fl);
 void ed_g_ksect(ed_eset *s, ed_h x);

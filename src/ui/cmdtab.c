@@ -35,7 +35,8 @@ const char *const ed_menu_layout[] = {
     "left", "bottom", "<", "-", "parallel", "perspective", "-",
     "ndofFly", "-",
     "zoomWindow", "zoomExtents", "zoomIn", "zoomOut", NULL,
-    "draw", "line", "rectangle", "circle", "polygon", "arc", NULL,
+    "draw", "line", "rectangle", "circle", "polygon", "arcCenter", "arc",
+    "arc3", NULL,
     "tools", "select", "eraser", "paintBucket", "-", "pushpull", "move",
     "rotate",
     "scale", "offset", "followMe", ">solidTools", "outerShell",
@@ -70,7 +71,8 @@ const char *const ed_tb_layout[] = {
 };
 
 const char *const ed_palette_layout[] = {
-    "select", "makeGroup", "eraser", "paintBucket", "line", "arc", "rectangle",
+    "select", "makeGroup", "eraser", "paintBucket", "line", "arc",
+    "arcCenter", "arc3", "rectangle",
     "circle", "polygon", "offset", "move", "pushpull", "rotate", "scale",
     "tape", "protractor", "dimension", "sectionPlane", "orbit", "pan",
     "zoom",
@@ -96,7 +98,8 @@ static const ed_tool *const tools[] = {
     &ed_tool_rotate, &ed_tool_tape, &ed_tool_scale, &ed_tool_protractor,
     &ed_tool_offset, &ed_tool_follow, &ed_tool_shell, &ed_tool_intersect,
     &ed_tool_union, &ed_tool_subtract, &ed_tool_trim, &ed_tool_split,
-    &ed_tool_bucket, &ed_tool_dim, &ed_tool_sect
+    &ed_tool_bucket, &ed_tool_dim, &ed_tool_sect, &ed_tool_arcc,
+    &ed_tool_arc3
 };
 
 #define APP(ctx) ((ed_app *)(ctx))
@@ -762,6 +765,8 @@ static const ed_cmd table[] = {
     { "circle", RADI, 7, c_tool, NULL, k_tool },
     { "polygon", RADI, 8, c_tool, NULL, k_tool },
     { "arc", RADI, 9, c_tool, NULL, k_tool },
+    { "arcCenter", RADI, 27, c_tool, NULL, k_tool },
+    { "arc3", RADI, 28, c_tool, NULL, k_tool },
     { "pushpull", RADI, 10, c_tool, NULL, k_tool },
     { "move", RADI, 11, c_tool, NULL, k_tool },
     { "rotate", RADI, 12, c_tool, NULL, k_tool },

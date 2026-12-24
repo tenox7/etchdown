@@ -217,6 +217,16 @@ static void write_set(ed_model *m, int k, int id, const int *fid,
         if (!ed_g_alive(s, ED_GX, (ed_h)i))
             continue;
         x = ED_GXP(s, i);
+        if (x->cu != 0) {
+            /* a radius or diameter: its curve, where it points */
+            if (uid[x->cu] == 0)
+                continue;
+            ed_sb_printf(b, "dim %s %lu dir", (x->fl & ED_X_DIA) ?
+                         "diameter" : "radius", (unsigned long)uid[x->cu]);
+            v3(b, x->off);
+            ed_sb_add(b, "\n");
+            continue;
+        }
         ed_sb_add(b, "dim");
         for (j = 0; j < 2; j++)
             if (x->v[j] != 0 && vid[x->v[j]] != 0) {
@@ -592,7 +602,21 @@ static int r_dim(rd *R)
     ed_h v[2];
     ed_v3 p[2], off;
     int i, k;
+    long id;
 
+    /* dim (radius | diameter) CURVE dir X Y Z */
+    if (R->nt > 1 && (strcmp(R->t[1], "radius") == 0 ||
+                      strcmp(R->t[1], "diameter") == 0)) {
+        if (R->nt < 7 || strcmp(R->t[3], "dir") != 0 ||
+            !get_v3(R, 4, &off))
+            return fail(R, "a radius without its curve and direction",
+                        NULL);
+        id = atol(R->t[2]);
+        if (id < 1 || id >= R->ucap || R->um[id] == 0)
+            return fail(R, "curve %s is not in this set", R->t[2]);
+        ed_g_mkdimr(s, R->um[id], off, R->t[1][0] == 'd');
+        return 1;
+    }
     for (i = 1, k = 0; k < 2; k++) {
         v[k] = 0;
         p[k] = ed_v3_make(0.0, 0.0, 0.0);
