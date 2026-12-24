@@ -244,6 +244,30 @@ void ed_g_dump(ed_eset *s, ed_sbuf *b)
         ed_free(lines[i]);
     }
     ed_free(lines);
+    /* section planes: "s" then the point, the normal, "a" if active */
+    n = ED_GN(s, ED_GS);
+    lines = (char **)ed_malloc((size_t)(n + 1) * sizeof(char *));
+    for (k = 0, i = 1; i < n; i++) {
+        const ed_gsect *x = ED_GSP(s, i);
+
+        if (!ed_g_alive(s, ED_GS, (ed_h)i))
+            continue;
+        ed_sb_init(&t);
+        ed_sb_printf(&t, "%.6f %.6f %.6f n %.6f %.6f %.6f%s",
+                     clean(x->p.x), clean(x->p.y), clean(x->p.z),
+                     clean(x->n.x), clean(x->n.y), clean(x->n.z),
+                     (x->fl & ED_S_ACTIVE) ? " a" : "");
+        lines[k++] = ed_strdup(t.s);
+        ed_sb_free(&t);
+    }
+    qsort(lines, (size_t)k, sizeof(char *), scmp);
+    if (k > 0)
+        ed_sb_printf(b, "s %d\n", k);
+    for (i = 0; i < k; i++) {
+        ed_sb_printf(b, "%s\n", lines[i]);
+        ed_free(lines[i]);
+    }
+    ed_free(lines);
     /* the set's own record */
     if (ed_g_def(s) != NULL)
         ed_sb_printf(b, "d %s \"%s\"\n", (ed_g_def(s)->fl & ED_DEF_COMP) ?

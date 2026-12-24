@@ -480,10 +480,15 @@ void ed_scn_build(ed_scene *s, const ed_camera *c, const ed_style *st,
     s->edges = 0;
     for (k = before; k < s->nb; k++)
         s->edges += s->b[k].ne;
-    for (k = 0; k < s->nxb; k++)
-        if (s->xb[k] != NULL)
-            batch(s, s->xb[k]->v, s->xb[k]->nv, s->xb[k]->e, s->xb[k]->ne,
-                  s->xb[k]->color, s->xb[k]->dash);
+    for (k = 0; k < s->nxb; k++) {
+        if (s->xb[k] == NULL)
+            continue;
+        before = s->nb;
+        batch(s, s->xb[k]->v, s->xb[k]->nv, s->xb[k]->e, s->xb[k]->ne,
+              s->xb[k]->color, s->xb[k]->dash);
+        if (s->nb > before)
+            s->b[before].width = s->xb[k]->width;
+    }
 
     bg->ground = st->ground && !c->ortho && !st->mono;
     bg->horizon = c->ortho ? (double)c->h : ed_cam_horizon(c);

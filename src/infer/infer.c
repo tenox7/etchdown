@@ -196,7 +196,7 @@ static void inst_walk(const ed_icache *ic, ed_eset *s, const ed_m4 *M,
             if (!ed_g_alive(d, ED_GV, (ed_h)k))
                 continue;
             p = ed_m4_point(&A, ED_GVP(d, k)->p);
-            if (ed_cam_project(cam, p, &x0, &y0) &&
+            if (!ed_pick_cut_away(p) && ed_cam_project(cam, p, &x0, &y0) &&
                 (dd = hypot(x0 - sx, y0 - sy)) < b->de) {
                 b->de = dd;
                 b->pe = p;
@@ -208,7 +208,8 @@ static void inst_walk(const ed_icache *ic, ed_eset *s, const ed_m4 *M,
                 continue;
             p = ed_m4_point(&A, ED_GVP(d, e->v[0])->p);
             q = ed_m4_point(&A, ED_GVP(d, e->v[1])->p);
-            if (ed_cam_project(cam, ed_v3_lerp(p, q, 0.5), &x0, &y0) &&
+            if (!ed_pick_cut_away(ed_v3_lerp(p, q, 0.5)) &&
+                ed_cam_project(cam, ed_v3_lerp(p, q, 0.5), &x0, &y0) &&
                 (dd = hypot(x0 - sx, y0 - sy)) < b->dm) {
                 b->dm = dd;
                 b->pm = ed_v3_lerp(p, q, 0.5);
@@ -220,7 +221,7 @@ static void inst_walk(const ed_icache *ic, ed_eset *s, const ed_m4 *M,
                 b->na[b->nn] = p;
                 b->nb[b->nn++] = q;
             }
-            if (dd < b->dg) {
+            if (dd < b->dg && !ed_pick_cut_away(ray_seg(o, r, p, q))) {
                 b->dg = dd;
                 b->pg = ray_seg(o, r, p, q);
                 b->ga = p;
@@ -587,13 +588,15 @@ static int axis_cross(const ed_camera *cam, ed_v3 anchor, ed_v3 ea,
 
 /* Does a face hide point p?  The ray from the eye to p meets a face of
    s, or of a group in it, before p.  A face that p lies on does not
-   hide it. */
+   hide it.  A point that the section plane cuts away is hidden too. */
 static int covered(const ed_icache *ic, ed_eset *s, const ed_camera *cam,
                    ed_v3 p)
 {
     ed_v3 o, r, q;
     double x, y, t;
 
+    if (ed_pick_cut_away(p))    /* the section plane cuts it away */
+        return 1;
     if (!ic->faces || !ed_cam_project(cam, p, &x, &y) ||
         !ed_pick_surface(cam, s, ic->sets, ic->nsets, x, y, &q))
         return 0;

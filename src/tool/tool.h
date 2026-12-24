@@ -43,7 +43,7 @@ enum {
     ED_HINT_FOLLOW1, ED_HINT_SOLID0, ED_HINT_SOLID1, ED_HINT_CUT0,
     ED_HINT_CUT1, ED_HINT_NOTSOLID, ED_HINT_SOLIDEMPTY, ED_HINT_SOLIDFAIL,
     ED_HINT_NOCUT, ED_HINT_PAINT, ED_HINT_DIM0, ED_HINT_DIM1,
-    ED_HINT_DIM2, ED_HINT_COUNT
+    ED_HINT_DIM2, ED_HINT_SECT0, ED_HINT_SECT1, ED_HINT_COUNT
 };
 
 /* questions a tool asks (UX_SPEC 7.2): strings in app.c */
@@ -71,6 +71,8 @@ typedef struct ed_tctx {
     const char *const  *stips;      /* shape tooltips, ED_ST_* */
     double              ap;         /* pick aperture, pixels */
     int                 hidden;     /* hidden geometry shown */
+    int                 nocut;      /* View > Section Cuts is off */
+    int                 nosect;     /* View > Section Planes is off */
     ed_gopt             gopt;       /* the eye: new faces face it */
     /* written by the tool */
     ed_oitem            ov[ED_TOOL_OV];
@@ -113,7 +115,7 @@ extern const ed_tool ed_tool_rect, ed_tool_circle, ed_tool_polygon;
 extern const ed_tool ed_tool_arc, ed_tool_pushpull;
 extern const ed_tool ed_tool_move, ed_tool_rotate, ed_tool_tape;
 extern const ed_tool ed_tool_scale, ed_tool_protractor, ed_tool_offset;
-extern const ed_tool ed_tool_follow, ed_tool_dim;
+extern const ed_tool ed_tool_follow, ed_tool_dim, ed_tool_sect;
 /* the Solid Tools (solidtl.c) */
 extern const ed_tool ed_tool_union, ed_tool_intersect, ed_tool_subtract;
 extern const ed_tool ed_tool_trim, ed_tool_split, ed_tool_shell;
@@ -157,7 +159,8 @@ enum {
     ED_IW_GUIDE, ED_IW_GPOINT, ED_IW_GUIDES, ED_IW_POS, ED_IW_SOLID,
     ED_IW_VOLUME, ED_IW_MASS, ED_IW_COMP, ED_IW_SOLIDC, ED_IW_DEF,
     ED_IW_INMODEL, ED_IW_TAG, ED_IW_MATERIAL, ED_IW_FRONT, ED_IW_BACK,
-    ED_IW_DEFMAT, ED_IW_DIM, ED_IW_DIMS, ED_IW_COUNT
+    ED_IW_DEFMAT, ED_IW_DIM, ED_IW_DIMS, ED_IW_SECT, ED_IW_SECTS,
+    ED_IW_ACTIVE, ED_IW_COUNT
 };
 void ed_info_text(ed_model *m, const char *const *words, ed_sbuf *out);
 /* a volume in the model's units: "8000.0 mm3" (with a superscript) */
@@ -171,12 +174,14 @@ typedef struct {
     ed_hvec v, e, f;            /* vertices; edges; faces */
     ed_hvec i;                  /* groups */
     ed_hvec g;                  /* guides */
+    ed_hvec x;                  /* section planes */
 } ed_tsel;
 
 void ed_ts_free(ed_tsel *t);
 /* The selection; else what lies under (x, y) at the first click: the
-   vertex of an endpoint, an edge, a face, a group or a guide.  Returns
-   how many vertices, groups and guides it holds. */
+   vertex of an endpoint, an edge, a face, a group, a guide or a section
+   plane.  Returns how many vertices, groups, guides and section planes
+   it holds. */
 int  ed_ts_pick(ed_tsel *t, ed_tctx *c, int x, int y, const ed_inf *at);
 /* Undo the open preview, then in a new open step (name) transform t by
    M, or make n copies of it at M, M^2 ... M^n.  ED_G_FAIL: rolled back,

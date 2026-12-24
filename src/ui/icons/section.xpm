@@ -1,0 +1,33 @@
+/* XPM */
+/* EtchDown icon "sectionPlane": original art */
+static const char *const section_xpm[] = {
+"24 24 4 1",
+"  c None",
+"c c #A8C8E8",
+"k c #000000",
+"r c #CC0000",
+"                        ",
+"                        ",
+"              r         ",
+"            rrr         ",
+"          rr  r         ",
+"         r    r         ",
+"         r    r         ",
+"         r    r         ",
+"         r    r         ",
+"  kkkkkkkrkkkkr         ",
+"  kccccccrccccr         ",
+"  kccccccrccccr   k     ",
+"  kccccccrccccr  k      ",
+"  kccccccrccccr kkkkkk  ",
+"  kccccccrccccr  k      ",
+"  kccccccrccccr   k     ",
+"  kccccccrccccr         ",
+"  kkkkkkkrkkkkr         ",
+"         r    r         ",
+"         r  rr          ",
+"         rrr            ",
+"         r              ",
+"                        ",
+"                        "
+};

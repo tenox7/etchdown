@@ -1,0 +1,164 @@
+# Section Plane: the tool on a face and a typed depth, the cut picture,
+# what is cut away is not picked, select the plane's frame, a double
+# click (the cut off and on), reverse, move, erase and undo, save and
+# open, the planes are the model's own inside a group.
+size 800 600
+view iso
+tool rect
+click @0,0,0
+type 120,80
+tool push
+click @60,40,0
+type 50
+# a pocket: a box with walls 20 mm thick, a floor 10 mm
+tool rect
+click @20,20,50
+type 80,40
+tool push
+click @60,40,50
+type -40
+expect counts 16 24 11
+extents
+tool section
+expect hint sect0
+# on the top face: the plane lies on it, nothing is cut
+click @10,10,50
+expect hint sect1
+expect sects 1 1
+# 20 mm into the model
+type 20
+expect hint sect0
+expect sects 1 1
+expect valid
+# the model stays whole
+expect counts 16 24 11
+# the picture: the cut's lines around the walls, outside and inside
+tool select
+move 5,5
+style hidden
+expect stroke @0,0,30 @120,0,30 #000000
+expect stroke @120,0,30 @120,80,30 #000000
+expect stroke @20,20,30 @100,20,30 #000000
+style shaded
+expect stroke @0,0,30 @120,0,30 #000000
+style wire
+expect stroke @0,0,30 @120,0,30 #000000
+style shaded
+# the top is cut away: a click where it was takes a face behind it
+click @10,40,50
+expect sel 1
+expect info Area: 6000.0
+# ... and with View > Section Cuts off, the top itself
+style cuts 0
+click @10,40,50
+expect info Area: 6400.0
+style cuts 1
+# the plane's frame lies around the model: a click on it
+click @60,-9.6,30
+expect sel 1
+expect info Section Plane
+expect info Active cut
+# a double click: the cut is off, the top is back; again: on
+dclick @60,-9.6,30
+expect sects 1 0
+style wire
+style sects 0
+expect stroke @10,0,50 @110,0,50 #000000
+style sects 1
+dclick @60,-9.6,30
+expect sects 1 1
+expect info Active cut
+# reversed, it cuts the lower part away: the top is there
+reverse
+expect sects 1 1
+style sects 0
+expect stroke @10,0,50 @110,0,50 #000000
+expect stroke @10,0,30 @110,0,30 #000000
+style sects 1
+reverse
+style hidden
+# Move takes the plane up 10 mm
+tool move
+click @60,-9.6,30
+key up
+move @60,-9.6,45
+type 10
+expect valid
+tool select
+move 5,5
+expect stroke @0,0,40 @120,0,40 #000000
+undo
+expect stroke @0,0,30 @120,0,30 #000000
+redo
+expect stroke @0,0,40 @120,0,40 #000000
+# with View > Section Planes off there is no frame to click
+style sects 0
+click @60,-9.6,40
+expect info Face
+style sects 1
+# erase, undo
+click @60,-9.6,40
+expect sel 1
+erase
+expect sects 0 0
+style wire
+expect stroke @10,0,50 @110,0,50 #000000
+style hidden
+undo
+expect sects 1 1
+# save and open
+save etdsect.etd
+open etdsect.etd
+expect sects 1 1
+expect valid
+expect stroke @0,0,40 @120,0,40 #000000
+# Esc gives up a plane that is begun
+tool section
+click @10,10,50
+expect hint sect1
+expect sects 2 1
+esc
+expect hint sect0
+expect sects 1 1
+# an arrow key holds an axis: across blue, on a side face
+move @60,0,20
+key up
+click @60,0,20
+type 5
+expect sects 2 1
+tool select
+move 5,5
+expect stroke @0,0,15 @120,0,15 #000000
+undo
+expect sects 1 1
+# the planes are the model's own: they cut a group, and one made
+# inside a group is the model's too
+select all
+group
+expect groups 1
+expect sects 1 1
+select none
+expect stroke @0,0,40 @120,0,40 #000000
+click @60,0,20
+enter
+expect stroke @0,0,40 @120,0,40 #000000
+tool section
+click @60,0,20
+type 10
+expect sects 2 1
+leave
+tool select
+move 5,5
+expect stroke @0,10,50 @120,10,50 #000000
+# ... and from outside, on a face of the group: 30 mm in from its side
+select none
+tool section
+click @0,40,20
+type 30
+expect sects 3 1
+tool select
+move 5,5
+expect stroke @30,0,50 @30,20,50 #000000
+expect stroke @30,60,50 @30,80,50 #000000
+expect valid
+shot etdsect1.ppm

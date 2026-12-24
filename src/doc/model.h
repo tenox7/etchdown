@@ -21,7 +21,7 @@ enum { ED_SEL_SET, ED_SEL_ADD, ED_SEL_TOGGLE, ED_SEL_DEL };
 
 /* selection kinds */
 enum { ED_SK_EDGE, ED_SK_FACE, ED_SK_INST, ED_SK_GUIDE, ED_SK_DIM,
-       ED_SK_COUNT };
+       ED_SK_SECT, ED_SK_COUNT };
 
 /* what changed, for observers */
 #define ED_MD_GEOM 0x1
@@ -100,7 +100,8 @@ int  ed_md_copy(ed_model *m, const char *name, const ed_h *edges, int ne,
 int  ed_md_erase(ed_model *m, const ed_h *edges, int n);
 int  ed_md_erase_sel(ed_model *m);     /* selected edges, faces, groups,
                                           guides, dimensions */
-/* the selected faces turn over (front and back swap) */
+/* the selected faces turn over (front and back swap), and the
+   selected section planes: each then cuts its other side away */
 int  ed_md_reverse_sel(ed_model *m);
 /* guides (construction lines and points) in the active set */
 int  ed_md_guide(ed_model *m, ed_v3 p, ed_v3 d, int point);
@@ -110,6 +111,19 @@ int  ed_md_del_guides(ed_model *m);    /* all of them */
    ED_G_SHORT: a and b are one point. */
 int  ed_md_dimension(ed_model *m, ed_v3 a, ed_h va, ed_v3 b, ed_h vb,
                      ed_v3 off);
+/* Section planes (UX_SPEC 8).  They are the model's own: in the root
+   set, in world coordinates, whatever context is open; they can be
+   selected only there.  The active one cuts the picture: what lies on
+   its normal's side is not drawn.
+   ed_md_sect_make: a new, active one through p with the normal n,
+   inside the caller's open operation (a tool shows it live); returns 0
+   if n is no direction.  ed_md_section: the same as one operation.
+   ed_md_sect_active: x active (the only one) or not.
+   ed_md_sect_plane: 1 and the active one's plane (world), else 0. */
+ed_h ed_md_sect_make(ed_model *m, ed_v3 p, ed_v3 n);
+int  ed_md_section(ed_model *m, ed_v3 p, ed_v3 n);
+int  ed_md_sect_active(ed_model *m, ed_h x, int on);
+int  ed_md_sect_plane(const ed_model *m, ed_plane *pl);
 /* set and clear edge flags (ED_E_*): hide, soften, unsoften */
 int  ed_md_eflags(ed_model *m, const char *name, const ed_h *edges, int n,
                   ed_u32 set, ed_u32 clr);

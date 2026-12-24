@@ -143,7 +143,8 @@ static const char *const hint_nm[ED_HINT_COUNT] = {
     "move1", "rot0", "rot1", "rot2", "tape0", "tape1", "scale0", "scale1",
     "prot0", "prot1", "prot2", "offset0", "offset1", "paste", "pushlim",
     "follow0", "follow1", "solid0", "solid1", "cut0", "cut1", "notsolid",
-    "solidempty", "solidfail", "nocut", "paint", "dim0", "dim1", "dim2"
+    "solidempty", "solidfail", "nocut", "paint", "dim0", "dim1", "dim2",
+    "sect0", "sect1"
 };
 static const char *const label_nm[ED_VL_COUNT] = {
     "Measurements", "Length", "Dimensions", "Radius", "Sides", "Bulge",
@@ -177,6 +178,7 @@ static const struct {
     { "subtract", &ed_tool_subtract }, { "trim", &ed_tool_trim },
     { "split", &ed_tool_split }, { "shell", &ed_tool_shell },
     { "bucket", &ed_tool_bucket }, { "dimension", &ed_tool_dim },
+    { "section", &ed_tool_sect },
     { NULL, NULL }
 };
 
@@ -624,6 +626,10 @@ static int run(char *line)
             ed_sw_prune(BE, atoi(tok[2]));
         else if (strcmp(tok[1], "cull") == 0 && n == 3)
             ed_sw_cull(BE, atoi(tok[2]));
+        else if (strcmp(tok[1], "cuts") == 0 && n == 3)
+            MS.nocut = C.nocut = !atoi(tok[2]);     /* View > Section Cuts */
+        else if (strcmp(tok[1], "sects") == 0 && n == 3)
+            MS.nosym = C.nosect = !atoi(tok[2]);    /* ... Section Planes */
         else
             return 0;
     } else if (IS("scene") && n == 2) {
@@ -1209,6 +1215,16 @@ static int run(char *line)
             ed_snprintf(msg, sizeof msg, "%d", k);
             if (k != atoi(tok[2]))
                 fail("dimensions are %s, not %s", msg, tok[2]);
+        } else if (strcmp(tok[1], "sects") == 0 && (n == 3 || n == 4)) {
+            /* the model's section planes; then how many are active */
+            ed_plane pl;
+
+            k = ed_g_count(&M.s, ED_GS);
+            ed_snprintf(msg, sizeof msg, "%d", k);
+            if (k != atoi(tok[2]))
+                fail("section planes are %s, not %s", msg, tok[2]);
+            if (n == 4 && ed_md_sect_plane(&M, &pl) != atoi(tok[3]))
+                fail("the active section plane: not %s", tok[3], "");
         } else if (strcmp(tok[1], "oriented") == 0) {
             k = misoriented();
             ed_snprintf(msg, sizeof msg, "%d", k);

@@ -17,7 +17,8 @@ static void rollback(ed_model *m);
 static int skind(int kind)
 {
     return kind == ED_SK_EDGE ? ED_GE : kind == ED_SK_FACE ? ED_GF :
-           kind == ED_SK_INST ? ED_GI : kind == ED_SK_DIM ? ED_GX : ED_GG;
+           kind == ED_SK_INST ? ED_GI : kind == ED_SK_DIM ? ED_GX :
+           kind == ED_SK_SECT ? ED_GS : ED_GG;
 }
 
 static long gens;               /* models made: each its own number */
@@ -402,6 +403,10 @@ static int erase_sel(ed_model *m, const char *name)
     for (i = 0; i < l.n; i++)
         ed_g_kdim(m->as, l.a[i]);
     l.n = 0;
+    sel_list(m, ED_SK_SECT, &l);
+    for (i = 0; i < l.n; i++)
+        ed_g_ksect(m->as, l.a[i]);
+    l.n = 0;
     sel_list(m, ED_SK_EDGE, &l);
     ed_g_erase(m->as, l.a, l.n, NULL);
     ed_hv_free(&l);
@@ -606,21 +611,91 @@ static void flip_paint(ed_eset *s, ed_h f)
 
 int ed_md_reverse_sel(ed_model *m)
 {
-    ed_hvec l;
+    ed_hvec l, x;
     int i;
 
     ed_md_sel_prune(m);
     memset(&l, 0, sizeof l);
+    memset(&x, 0, sizeof x);
     sel_list(m, ED_SK_FACE, &l);
-    if (l.n == 0) {
+    sel_list(m, ED_SK_SECT, &x);
+    if (l.n + x.n == 0) {
         ed_hv_free(&l);
+        ed_hv_free(&x);
         return ED_G_OK;
     }
-    ed_md_begin(m, "Reverse Faces");
+    ed_md_begin(m, l.n ? "Reverse Faces" : "Reverse Section");
     for (i = 0; i < l.n; i++)
         flip_paint(m->as, l.a[i]);
+    for (i = 0; i < x.n; i++)
+        ed_g_setsect(m->as, x.a[i], ED_GSP(m->as, x.a[i])->p,
+                     ed_v3_scale(ED_GSP(m->as, x.a[i])->n, -1.0));
     ed_hv_free(&l);
+    ed_hv_free(&x);
     return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
+}
+
+/* ---- section planes -------------------------------------------------- */
+
+/* no section plane of the model is active but keep (0: none) */
+static void one_active(ed_model *m, ed_h keep)
+{
+    int i;
+
+    for (i = 1; i < ED_GN(&m->s, ED_GS); i++)
+        if (ed_g_alive(&m->s, ED_GS, (ed_h)i) && (ed_h)i != keep)
+            ed_g_sectfl(&m->s, (ed_h)i, 0, ED_S_ACTIVE);
+}
+
+ed_h ed_md_sect_make(ed_model *m, ed_v3 p, ed_v3 n)
+{
+    ed_h x;
+
+    if (!(ed_v3_len(n) > 0.0))
+        return 0;
+    one_active(m, 0);
+    x = ed_g_mksect(&m->s, p, n, ED_S_ACTIVE);
+    return x;
+}
+
+int ed_md_section(ed_model *m, ed_v3 p, ed_v3 n)
+{
+    if (!(ed_v3_len(n) > 0.0))
+        return ED_G_SHORT;
+    ed_md_begin(m, "Section Plane");
+    ed_md_sect_make(m, p, n);
+    return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
+}
+
+int ed_md_sect_active(ed_model *m, ed_h x, int on)
+{
+    if (!ed_g_alive(&m->s, ED_GS, x))
+        return ED_G_FAIL;
+    if (((ED_GSP(&m->s, x)->fl & ED_S_ACTIVE) != 0) == (on != 0))
+        return ED_G_OK;
+    ed_md_begin(m, "Active Cut");
+    if (on)
+        one_active(m, x);
+    ed_g_sectfl(&m->s, x, on ? ED_S_ACTIVE : 0, on ? 0 : ED_S_ACTIVE);
+    return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
+}
+
+int ed_md_sect_plane(const ed_model *m, ed_plane *pl)
+{
+    const ed_gsect *x;
+    int i;
+
+    if (m->s.p[ED_GS].live <= 0)
+        return 0;
+    for (i = 1; i < ED_GN(&m->s, ED_GS); i++) {
+        x = ED_GSP(&m->s, i);
+        if ((x->fl & (ED_ALIVE | ED_S_ACTIVE)) !=
+            (ED_ALIVE | ED_S_ACTIVE))
+            continue;
+        *pl = ed_plane_make(x->p, x->n);
+        return 1;
+    }
+    return 0;
 }
 
 int ed_md_guide(ed_model *m, ed_v3 p, ed_v3 d, int point)

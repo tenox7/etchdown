@@ -329,6 +329,8 @@ static void snapshot(ed_viewport *vp)
         vp->ms = t;
     }
     vp->hface = vp->tc.hface;
+    vp->ms.nosym = vp->app->no_sects;
+    vp->ms.nocut = vp->app->no_cuts;
     ed_ms_build(&vp->ms, &vp->app->model, vp->app->show_hidden, vp->hface);
     ed_ms_attach(&vp->ms, &vp->scn, vp->app->show_hidden);
     if (vp->seen)
@@ -342,6 +344,11 @@ static void slide(ed_viewport *vp)
     ed_model *m = &vp->app->model;
     int r[4], ok;
 
+    if (vp->ms.cut) {           /* the cut is not where it was */
+        snapshot(vp);
+        vp->late = 1;
+        return;
+    }
     ok = ed_ms_slide(&vp->ms, m, m->mv.a, m->mv.n, vp->seen ? &vp->scam :
                      &vp->cam, r);
     ed_ms_attach(&vp->ms, &vp->scn, vp->app->show_hidden);
@@ -696,6 +703,8 @@ static void tool_ctx(ed_viewport *vp)
 {
     ed_tl_setup(&vp->tc, &vp->cam, &vp->lcam, vp->w, vp->h);
     vp->tc.hidden = vp->app->show_hidden;
+    vp->tc.nocut = vp->app->no_cuts;
+    vp->tc.nosect = vp->app->no_sects;
     /* what a face hides is no snap point, where faces hide things */
     vp->tc.ic->faces = vp->app->face_style != ED_STYLE_WIRE &&
                        !vp->app->xray && !vp->app->backedges;
@@ -1282,6 +1291,16 @@ void ed_vp_command(ed_viewport *vp, int cmd, int arg)
         tool_refresh(vp);
         render(vp, 0, 0);
         break;
+    case ED_VC_SECTS:
+    case ED_VC_CUTS:
+        if (cmd == ED_VC_SECTS)
+            vp->app->no_sects = !arg;
+        else
+            vp->app->no_cuts = !arg;
+        vp->dirty = 1;
+        tool_refresh(vp);
+        render(vp, 0, 0);
+        break;
     case ED_VC_XRAY:
     case ED_VC_BACKEDGES:
         if (cmd == ED_VC_XRAY)
@@ -1751,8 +1770,13 @@ static void context(ed_viewport *vp, XButtonEvent *be)
 
     ed_vp_cancel(vp);
     tool_ctx(vp);
-    if (ed_pick_dim(vp->tc.cam, m->as, (double)be->x, (double)be->y,
-                    APERTURE, &h)) {
+    if (!vp->app->no_sects && m->as == &m->s &&
+        ed_pick_sect(vp->tc.cam, m->as, m->sets, m->nsets, (double)be->x,
+                     (double)be->y, APERTURE, &h)) {
+        if (!ed_md_sel(m, ED_SK_SECT, h.h))
+            ed_md_sel_set(m, ED_SK_SECT, h.h, ED_SEL_SET);
+    } else if (ed_pick_dim(vp->tc.cam, m->as, (double)be->x, (double)be->y,
+                           APERTURE, &h)) {
         if (!ed_md_sel(m, ED_SK_DIM, h.h))
             ed_md_sel_set(m, ED_SK_DIM, h.h, ED_SEL_SET);
     } else if (ed_pick_any(vp->tc.cam, m->as, m->sets, m->nsets,

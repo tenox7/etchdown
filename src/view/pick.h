@@ -8,9 +8,10 @@
 
 #include "view/camera.h"
 #include "geom/brep.h"
+#include "math/bbox.h"
 
 enum { ED_HIT_NONE, ED_HIT_EDGE, ED_HIT_FACE, ED_HIT_INST, ED_HIT_GUIDE,
-       ED_HIT_DIM };
+       ED_HIT_DIM, ED_HIT_SECT };
 
 typedef struct {
     int    kind;        /* ED_HIT_* */
@@ -40,6 +41,10 @@ int  ed_pick_inst(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
 int  ed_pick_surface(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
                      int nsets, double sx, double sy, ed_v3 *p);
 
+/* As ed_pick_surface, and the unit normal of that face there, in s's
+   space (its front or its back: not told). */
+int  ed_pick_normal(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
+                    int nsets, double sx, double sy, ed_v3 *p, ed_v3 *n);
 /* A guide line or point of s within the aperture (the nearest). */
 int  ed_pick_guide(const ed_camera *c, ed_eset *s, double sx, double sy,
                    double ap, ed_hit *h);
@@ -49,6 +54,19 @@ int  ed_pick_guide(const ed_camera *c, ed_eset *s, double sx, double sy,
 int  ed_pick_dim(const ed_camera *c, ed_eset *s, double sx, double sy,
                  double ap, ed_hit *h);
 
+/* The section cut (UX_SPEC 8): what plane pl cuts away is not picked
+   by any function here, until the next call.  pl is in the space that
+   M places the picked set in (M NULL: in the set's own); pl NULL: no
+   cut.  ed_pick_cut_away: is p, in the picked set's space, cut away? */
+void ed_pick_cut(const ed_plane *pl, const ed_m4 *M);
+int  ed_pick_cut_away(ed_v3 p);
+/* The box that section planes' frames go around: all of the model. */
+void ed_sect_box(ed_eset *root, ed_eset *const *sets, int nsets,
+                 ed_box *box);
+/* A section plane of the root set within the aperture of its frame's
+   lines (the nearest).  c: a camera in the model's own space. */
+int  ed_pick_sect(const ed_camera *c, ed_eset *root, ed_eset *const *sets,
+                  int nsets, double sx, double sy, double ap, ed_hit *h);
 /* Loose geometry or a group, whichever is in front (edges first, then
    guides). */
 int  ed_pick_any(const ed_camera *c, ed_eset *s, ed_eset *const *sets,

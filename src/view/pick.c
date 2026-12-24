@@ -3,6 +3,54 @@
 #include "port/ed_port.h"
 #include "view/pick.h"
 #include "view/dimline.h"
+#include "geom/section.h"
+
+/* ---- the section cut -------------------------------------------------- */
+
+/* the cut in the space of the set being picked in; NULL: none */
+static const ed_plane *cut;
+static ed_plane cut0;
+
+/* pl as seen in a space that M places in pl's own */
+static void plane_in(const ed_plane *pl, const ed_m4 *M, ed_plane *out)
+{
+    ed_v3 n, o = ed_m4_point(M, ed_v3_make(0.0, 0.0, 0.0));
+    double len;
+
+    n.x = ed_v3_dot(pl->n, ed_m4_dir(M, ed_v3_make(1.0, 0.0, 0.0)));
+    n.y = ed_v3_dot(pl->n, ed_m4_dir(M, ed_v3_make(0.0, 1.0, 0.0)));
+    n.z = ed_v3_dot(pl->n, ed_m4_dir(M, ed_v3_make(0.0, 0.0, 1.0)));
+    len = ed_v3_len(n);
+    out->n = n;
+    out->d = ed_plane_dist(pl, o);
+    if (len > 0.0) {
+        out->n = ed_v3_scale(n, 1.0 / len);
+        out->d /= len;
+    }
+}
+
+void ed_pick_cut(const ed_plane *pl, const ed_m4 *M)
+{
+    cut = NULL;
+    if (pl == NULL)
+        return;
+    cut0 = *pl;
+    if (M != NULL)
+        plane_in(pl, M, &cut0);
+    cut = &cut0;
+}
+
+int ed_pick_cut_away(ed_v3 p)
+{
+    return cut != NULL && ed_cut_out(cut, p);
+}
+
+/* is all of edge e of s cut away? */
+static int edge_gone(ed_eset *s, const ed_gedge *e)
+{
+    return cut != NULL && ed_cut_out(cut, ED_GVP(s, e->v[0])->p) &&
+           ed_cut_out(cut, ED_GVP(s, e->v[1])->p);
+}
 
 static int visible(const ed_gedge *e, int flags)
 {
@@ -48,6 +96,7 @@ int ed_pick_edge(const ed_camera *c, ed_eset *s, double sx, double sy,
     const ed_gedge *e;
 
     h->kind = ED_HIT_NONE;
+    ed_cam_ray(c, sx, sy, &o, &dir);
     for (i = 1; i < n; i++) {
         e = ED_GEP(s, i);
         if (!visible(e, flags))
@@ -58,6 +107,9 @@ int ed_pick_edge(const ed_camera *c, ed_eset *s, double sx, double sy,
             continue;
         d = sdist(seg, sx, sy);
         if (d <= best) {
+            /* not where the section plane cuts it away */
+            if (cut != NULL && ed_cut_out(cut, ray_seg(o, dir, a, b)))
+                continue;
             best = d;
             h->kind = ED_HIT_EDGE;
             h->h = (ed_h)i;
@@ -66,7 +118,6 @@ int ed_pick_edge(const ed_camera *c, ed_eset *s, double sx, double sy,
     if (h->kind == ED_HIT_NONE)
         return 0;
     e = ED_GEP(s, h->h);
-    ed_cam_ray(c, sx, sy, &o, &dir);
     h->p = ray_seg(o, dir, ED_GVP(s, e->v[0])->p, ED_GVP(s, e->v[1])->p);
     h->t = ed_v3_dot(ed_v3_sub(h->p, o), dir);
     return 1;
@@ -126,7 +177,7 @@ int ed_pick_face(const ed_camera *c, ed_eset *s, double sx, double sy,
         if (h->kind != ED_HIT_NONE && t >= h->t)
             continue;
         p = ed_v3_add(o, ed_v3_scale(d, t));
-        if (!ed_face_has(s, (ed_h)i, p))
+        if (!ed_face_has(s, (ed_h)i, p) || ed_pick_cut_away(p))
             continue;
         h->kind = ED_HIT_FACE;
         h->h = (ed_h)i;
@@ -208,7 +259,7 @@ void ed_pick_rect(const ed_camera *c, ed_eset *s, double x0, double y0,
                   ed_pick_fn fn, void *ctx)
 {
     rect r;
-    int i, n, all, any;
+    int i, n, all, any, gone;
     ed_h l, c0, k;
     ed_hit h;
 
@@ -218,7 +269,7 @@ void ed_pick_rect(const ed_camera *c, ed_eset *s, double x0, double y0,
     r.y1 = ED_MAX(y0, y1);
     n = ED_GN(s, ED_GE);
     for (i = 1; i < n; i++)
-        if (visible(ED_GEP(s, i), flags) &&
+        if (visible(ED_GEP(s, i), flags) && !edge_gone(s, ED_GEP(s, i)) &&
             edge_in(c, s, (ed_h)i, &r, crossing))
             fn(ctx, 0, (ed_h)i);
     n = ED_GN(s, ED_GF);
@@ -227,6 +278,7 @@ void ed_pick_rect(const ed_camera *c, ed_eset *s, double x0, double y0,
             continue;
         all = 1;
         any = 0;
+        gone = 1;
         for (l = ED_GFP(s, i)->l; l != 0; l = ED_GLP(s, l)->n) {
             c0 = k = ED_GLP(s, l)->c;
             do {
@@ -234,9 +286,12 @@ void ed_pick_rect(const ed_camera *c, ed_eset *s, double x0, double y0,
                     any = 1;
                 else
                     all = 0;
+                gone &= edge_gone(s, ED_GEP(s, ED_GCP(s, k)->e));
                 k = ED_GCP(s, k)->n;
             } while (k != c0);
         }
+        if (gone)               /* the section plane cuts it away */
+            continue;
         /* crossing also takes a face the rectangle lies inside */
         if (crossing && !any &&
             ed_pick_face(c, s, 0.5 * (r.x0 + r.x1), 0.5 * (r.y0 + r.y1),
@@ -264,7 +319,9 @@ static int hit_set(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
     ed_m4 M;
     ed_v3 p, q;
     double d2, ed2;
-    int i, any = 0, e2;
+    int i, any = 0, e2, k;
+    const ed_plane *up;
+    ed_plane lpl;
 
     if (ed_pick_edge(c, s, sx, sy, ap, 0, &h)) {
         *edge = 1;
@@ -294,8 +351,15 @@ static int hit_set(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
         ed_cam_local(&lc, &M);
         e2 = 0;
         d2 = ed2 = FAR;
-        if (!hit_set(&lc, sets[ED_GIP(s, i)->def], sets, nsets, sx, sy, ap,
-                     depth + 1, &e2, &ed2, &q, &d2, &p))
+        up = cut;               /* the cut, in the group's space */
+        if (up != NULL) {
+            plane_in(up, &M, &lpl);
+            cut = &lpl;
+        }
+        k = hit_set(&lc, sets[ED_GIP(s, i)->def], sets, nsets, sx, sy, ap,
+                    depth + 1, &e2, &ed2, &q, &d2, &p);
+        cut = up;
+        if (!k)
             continue;
         any = 1;
         if (e2) {
@@ -317,6 +381,73 @@ static int hit_set(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
         }
     }
     return any;
+}
+
+/* the nearest face of s, or of a group in it, under the pixel: the
+   point and the face's unit normal, in s's space */
+static int face_under(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
+                      int nsets, double sx, double sy, int depth, ed_v3 *p,
+                      ed_v3 *n)
+{
+    ed_camera lc;
+    ed_hit h;
+    ed_m4 M;
+    ed_v3 q, m, u, w;
+    double best = FAR, d;
+    int i, any = 0, k;
+    const ed_plane *up;
+    ed_plane lpl;
+
+    if (ed_pick_face(c, s, sx, sy, &h)) {
+        best = ed_v3_dist(h.p, c->eye);
+        *p = h.p;
+        *n = ED_GFP(s, h.h)->pl.n;
+        any = 1;
+    }
+    if (depth >= 16 || sets == NULL)
+        return any;
+    for (i = 1; i < ED_GN(s, ED_GI); i++) {
+        if (!ed_g_alive(s, ED_GI, (ed_h)i) ||
+            (int)ED_GIP(s, i)->def >= nsets ||
+            ed_g_ihidden(sets[0], ED_GIP(s, i)))
+            continue;
+        lc = *c;
+        ed_g_instm(s, (ed_h)i, &M);
+        ed_cam_local(&lc, &M);
+        up = cut;               /* the cut, in the group's space */
+        if (up != NULL) {
+            plane_in(up, &M, &lpl);
+            cut = &lpl;
+        }
+        k = face_under(&lc, sets[ED_GIP(s, i)->def], sets, nsets, sx, sy,
+                       depth + 1, &q, &m);
+        cut = up;
+        if (!k)
+            continue;
+        q = ed_m4_point(&M, q);
+        d = ed_v3_dist(q, c->eye);
+        if (d >= best)
+            continue;
+        best = d;
+        *p = q;
+        /* its normal here: across two lines of the face, as M places
+           them (any M: a stretch, a mirror) */
+        u = ed_v3_cross(m, fabs(m.z) < 0.9 ? ed_v3_make(0.0, 0.0, 1.0) :
+                                             ed_v3_make(1.0, 0.0, 0.0));
+        w = ed_v3_cross(m, u);
+        *n = ed_v3_norm(ed_v3_cross(ed_m4_dir(&M, u), ed_m4_dir(&M, w)));
+        if (ed_v3_dot(*n, ed_m4_dir(&M, m)) < 0.0)
+            *n = ed_v3_scale(*n, -1.0);
+        any = 1;
+    }
+    return any;
+}
+
+int ed_pick_normal(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
+                   int nsets, double sx, double sy, ed_v3 *p, ed_v3 *n)
+{
+    return face_under(c, s, sets, nsets, sx, sy, 0, p, n) &&
+           ed_v3_len(*n) > 0.0;
 }
 
 /* The nearest point of a face under the pixel: a face of s or of a
@@ -351,6 +482,8 @@ int ed_pick_inst(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
     ed_v3 p, q;
     double d, ed, z, best = FAR, slack;
     int i, e, edge = 0, win;
+    const ed_plane *up;
+    ed_plane lpl;
 
     h->kind = ED_HIT_NONE;
     for (i = 1; i < ED_GN(s, ED_GI); i++) {
@@ -363,8 +496,15 @@ int ed_pick_inst(const ed_camera *c, ed_eset *s, ed_eset *const *sets,
         ed_cam_local(&lc, &M);
         e = 0;
         d = ed = FAR;
-        if (!hit_set(&lc, sets[ED_GIP(s, i)->def], sets, nsets, sx, sy, ap,
-                     1, &e, &ed, &q, &d, &p))
+        up = cut;               /* the cut, in the group's space */
+        if (up != NULL) {
+            plane_in(up, &M, &lpl);
+            cut = &lpl;
+        }
+        win = hit_set(&lc, sets[ED_GIP(s, i)->def], sets, nsets, sx, sy, ap,
+                      1, &e, &ed, &q, &d, &p);
+        cut = up;
+        if (!win)
             continue;
         if (d < FAR) {
             p = ed_m4_point(&M, p);
@@ -484,6 +624,72 @@ int ed_pick_dim(const ed_camera *c, ed_eset *s, double sx, double sy,
             h->kind = ED_HIT_DIM;
             h->h = (ed_h)i;
             h->p = ed_v3_lerp(a1, b1, 0.5);
+            h->t = 0.0;
+            found = 1;
+        }
+    }
+    return found;
+}
+
+void ed_sect_box(ed_eset *root, ed_eset *const *sets, int nsets,
+                 ed_box *box)
+{
+    ed_m4 I;
+    ed_v3 lo, hi;
+    int any = 0;
+
+    ed_m4_ident(&I);
+    ed_box_clear(box);
+    lo = hi = ed_v3_make(0.0, 0.0, 0.0);
+    if (ed_set_mbox(root, sets, nsets, &I, &lo, &hi, &any)) {
+        ed_box_add(box, lo);
+        ed_box_add(box, hi);
+    }
+}
+
+/* the nearest of a frame's lines to the pointer, from ed_cut_symbol */
+typedef struct {
+    const ed_camera *c;
+    double sx, sy, best;
+} sxbest;
+
+static void sect_seg(void *ctx, ed_v3 a, ed_v3 b)
+{
+    sxbest *x = (sxbest *)ctx;
+    double d = seg_dist(x->c, a, b, x->sx, x->sy);
+
+    if (d < x->best)
+        x->best = d;
+}
+
+int ed_pick_sect(const ed_camera *c, ed_eset *root, ed_eset *const *sets,
+                 int nsets, double sx, double sy, double ap, ed_hit *h)
+{
+    const ed_gsect *x;
+    ed_v3 f[4];
+    ed_box box;
+    sxbest b;
+    double best = ap;
+    int i, found = 0;
+
+    if (root->p[ED_GS].live <= 0)
+        return 0;
+    ed_sect_box(root, sets, nsets, &box);
+    b.c = c;
+    b.sx = sx;
+    b.sy = sy;
+    for (i = 1; i < ED_GN(root, ED_GS); i++) {
+        if (!ed_g_alive(root, ED_GS, (ed_h)i))
+            continue;
+        x = ED_GSP(root, i);
+        ed_cut_frame(x->p, x->n, &box, f);
+        b.best = 1e30;
+        ed_cut_symbol(f, x->n, sect_seg, &b);
+        if (b.best <= best) {
+            best = b.best;
+            h->kind = ED_HIT_SECT;
+            h->h = (ed_h)i;
+            h->p = x->p;
             h->t = 0.0;
             found = 1;
         }

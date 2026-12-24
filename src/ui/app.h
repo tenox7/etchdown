@@ -153,6 +153,8 @@ typedef struct ed_app {
     int          placing;   /* the Paste tool holds place, not clip */
     const ed_tool *tool;
     int          show_hidden;   /* View > Hidden Geometry */
+    int          no_sects;      /* View > Section Planes is off */
+    int          no_cuts;       /* View > Section Cuts is off */
     int          face_style;    /* View > Face Style: ED_STYLE_* */
     int          xray, backedges;   /* ... X-ray, Back Edges */
     int          nav_wire;      /* ... Wireframe While Moving */

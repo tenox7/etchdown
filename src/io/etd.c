@@ -229,6 +229,17 @@ static void write_set(ed_model *m, int k, int id, const int *fid,
         v3(b, x->off);
         ed_sb_add(b, "\n");
     }
+    /* section planes: the point, the normal, "active" */
+    for (i = 1; i < ED_GN(s, ED_GS); i++) {
+        if (!ed_g_alive(s, ED_GS, (ed_h)i))
+            continue;
+        ed_sb_add(b, "sect");
+        v3(b, ED_GSP(s, i)->p);
+        v3(b, ED_GSP(s, i)->n);
+        if (ED_GSP(s, i)->fl & ED_S_ACTIVE)
+            ed_sb_add(b, " active");
+        ed_sb_add(b, "\n");
+    }
     for (i = 1; i < ED_GN(s, ED_GI); i++) {
         if (!ed_g_alive(s, ED_GI, (ed_h)i))
             continue;
@@ -605,6 +616,27 @@ static int r_dim(rd *R)
     return 1;
 }
 
+/* sect PX PY PZ NX NY NZ [active] */
+static int r_sect(rd *R)
+{
+    ed_eset *s = cur_set(R);
+    ed_v3 p, n;
+    int i, on;
+
+    if (!get_v3(R, 1, &p) || !get_v3(R, 4, &n))
+        return 0;
+    if (!(ed_v3_len(n) > 1e-9))
+        return fail(R, "a section plane without a direction", NULL);
+    on = R->nt > 7 && strcmp(R->t[7], "active") == 0;
+    /* one active at most: the first */
+    for (i = 1; on && i < ED_GN(s, ED_GS); i++)
+        if (ed_g_alive(s, ED_GS, (ed_h)i) &&
+            (ED_GSP(s, i)->fl & ED_S_ACTIVE))
+            on = 0;
+    ed_g_mksect(s, p, n, on ? ED_S_ACTIVE : 0);
+    return 1;
+}
+
 static int r_guide(rd *R)
 {
     ed_v3 p, d;
@@ -940,6 +972,8 @@ static int parse(ed_model *m, const char *text, size_t len, ed_etdinfo *inf)
             ok = r_guide(&R);
         } else if (strcmp(w, "dim") == 0) {
             ok = r_dim(&R);
+        } else if (strcmp(w, "sect") == 0) {
+            ok = r_sect(&R);
         } else if (strcmp(w, "i") == 0) {
             ok = r_inst(&R);
         } else if (strcmp(w, "set") == 0) {

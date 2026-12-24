@@ -15,7 +15,7 @@ static const size_t ksize[ED_GKINDS] = {
     sizeof(ed_gvert), sizeof(ed_gedge), sizeof(ed_gcoed),
     sizeof(ed_gloop), sizeof(ed_gface), sizeof(ed_gcurve), sizeof(ed_ginst),
     sizeof(ed_gguide), sizeof(ed_gdef), sizeof(ed_gdef), sizeof(ed_gmat),
-    sizeof(ed_gdim)
+    sizeof(ed_gdim), sizeof(ed_gsect)
 };
 
 static void *slot(const ed_gpool *p, ed_h h)
@@ -47,6 +47,8 @@ static ed_u32 img_fl(int kind, const void *img)
         return ((const ed_gmat *)img)->fl;
     case ED_GX:
         return ((const ed_gdim *)img)->fl;
+    case ED_GS:
+        return ((const ed_gsect *)img)->fl;
     }
     return ((const ed_gface *)img)->fl;
 }
@@ -943,6 +945,40 @@ ed_v3 ed_g_dimend(const ed_eset *s, ed_h x, int i)
     if (d->v[i] != 0)
         return ED_GVP(s, d->v[i])->p;
     return d->p[i];
+}
+
+ed_h ed_g_mksect(ed_eset *s, ed_v3 p, ed_v3 n, ed_u32 fl)
+{
+    ed_h h = palloc(s, ED_GS);
+    ed_gsect *x = ED_GSP(s, h);
+
+    x->p = p;
+    x->n = ed_v3_norm(n);
+    x->fl = ED_ALIVE | (fl & ED_S_ACTIVE);
+    return h;
+}
+
+void ed_g_ksect(ed_eset *s, ed_h x)
+{
+    pfree(s, ED_GS, x);
+}
+
+void ed_g_setsect(ed_eset *s, ed_h x, ed_v3 p, ed_v3 n)
+{
+    ed_g_touch(s, ED_GS, x);
+    ED_GSP(s, x)->p = p;
+    ED_GSP(s, x)->n = ed_v3_norm(n);
+}
+
+void ed_g_sectfl(ed_eset *s, ed_h x, ed_u32 set, ed_u32 clr)
+{
+    ed_gsect *d = ED_GSP(s, x);
+    ed_u32 fl = (d->fl & ~(clr & ED_S_ACTIVE)) | (set & ED_S_ACTIVE);
+
+    if (fl == d->fl)
+        return;
+    ed_g_touch(s, ED_GS, x);
+    ED_GSP(s, x)->fl = fl;
 }
 
 ed_h ed_g_defh(const ed_eset *s)

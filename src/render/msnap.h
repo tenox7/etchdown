@@ -3,7 +3,8 @@
  * the visible edges as a wireframe mesh whose parts are the connected
  * pieces (for navigation LOD), the selected edges, the selected faces as
  * polygons, and hidden or soft edges when View > Hidden Geometry is on.
- * Rebuilt when the model or the selection changes.  No X here.
+ * Rebuilt when the model or the selection changes.  With an active
+ * section plane it is the picture of the cut model.  No X here.
  */
 #ifndef ED_MSNAP_H
 #define ED_MSNAP_H
@@ -12,6 +13,7 @@
 #include "render/backend.h"
 #include "render/wmesh.h"
 #include "render/scene.h"
+#include "geom/section.h"
 
 typedef struct {
     ed_wmesh  mesh;
@@ -68,6 +70,27 @@ typedef struct {
     int       ndmv, capdmv;
     int      *dml[3], ndml[3], capdml[3];
     ed_lbatch dmb[3];
+    /* the section planes (UX_SPEC 8).  The caller sets nocut (the
+       active plane does not cut) and nosym (the planes are not drawn)
+       before ed_ms_build.  cut: this snapshot is cut at cpl (world):
+       the faces and edges are what stays, the faces also hold the caps
+       that close the cut solids, and cs the cut's lines (pairs of mesh
+       vertices).  The planes' frames: own vertices sv, and lines by
+       class (0 not active, 1 active, 2 selected). */
+    int       nocut, nosym;
+    int       cut;
+    ed_plane  cpl;
+    int      *cs, ncs, capcs;
+    ed_v3    *sv;
+    int       nsv, capsv;
+    int      *sl[3], nsl[3], capsl[3];
+    ed_lbatch cutb, sectb[3];
+    ed_cutres cr, cap;                  /* work */
+    ed_ccorner *cc;
+    int       capcc;
+    double   *tn;
+    int       captn;
+    ed_h      hface;                    /* the build's */
     ed_lbatch selb, hidb, dimb, guib, gselb, profb[3];
     ed_pbatch faces;            /* selected faces (and the tool's) */
     ed_pbatch allf;             /* all faces */

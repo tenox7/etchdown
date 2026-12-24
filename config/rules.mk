@@ -16,7 +16,8 @@ GEOM_O = src/geom/brep.o src/geom/weld.o src/geom/insert.o \
          src/geom/dump.o src/geom/fquery.o src/geom/shape.o \
          src/geom/pushpull.o src/geom/xform.o \
          src/geom/clone.o src/geom/fold.o src/geom/tri.o \
-         src/geom/solid.o src/geom/follow.o src/geom/csg.o
+         src/geom/solid.o src/geom/follow.o src/geom/csg.o \
+         src/geom/section.o
 DOC_O  = src/doc/undo.o src/doc/model.o src/doc/outline.o \
          src/doc/printer.o src/doc/solidop.o \
          src/doc/material.o
@@ -37,7 +38,7 @@ TOOL_O = src/tool/tool.o src/tool/select.o src/tool/line.o \
          src/tool/info.o src/tool/scale.o src/tool/protract.o \
          src/tool/offset.o src/tool/paste.o src/tool/bed.o \
          src/tool/followme.o src/tool/solidtl.o src/tool/bucket.o \
-         src/tool/dimtool.o
+         src/tool/dimtool.o src/tool/secttool.o
 REND_O = src/render/xcolor.o src/render/r_xwire.o src/render/r_pex.o \
          src/render/r_ogl.o src/render/r_igl.o src/render/r_gl2.o \
          src/render/r_xgl.o src/render/r_phigs.o src/render/overlay.o
@@ -58,7 +59,7 @@ TEST_O = tests/tmain.o tests/t_port.o tests/t_math.o tests/t_view.o \
          tests/t_tool.o tests/t_model.o tests/t_group.o tests/t_icon.o \
          tests/t_soft.o tests/t_io.o tests/t_solid.o \
          tests/t_print.o tests/t_csg.o tests/t_mat.o tests/t_paint.o \
-         tests/t_bsp.o
+         tests/t_bsp.o tests/t_sect.o
 FUZZ_O = tests/fuzz.o
 DRIVE_O = tests/drive.o
 
@@ -84,7 +85,8 @@ ICONS  = src/ui/icons/arc.xpm src/ui/icons/back.xpm \
          src/ui/icons/copy.xpm src/ui/icons/paste.xpm \
          src/ui/icons/erase.xpm src/ui/icons/undo.xpm \
          src/ui/icons/redo.xpm src/ui/icons/parallel.xpm \
-         src/ui/icons/persp.xpm src/ui/icons/dimens.xpm
+         src/ui/icons/persp.xpm src/ui/icons/dimens.xpm \
+         src/ui/icons/section.xpm
 
 HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/math/mat.h src/math/plane.h src/math/bbox.h \
@@ -98,7 +100,7 @@ HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/vcb/vcb.h src/cmd/cmd.h src/cmd/bind.h \
        src/cmd/icon.h src/ui/toolbar.h \
        src/view/camera.h src/view/nav.h src/view/pick.h \
-       src/view/dimline.h \
+       src/view/dimline.h src/geom/section.h \
        src/infer/infer.h src/tool/tool.h src/render/msnap.h \
        src/render/backend.h \
        src/render/wmesh.h src/render/testscn.h src/render/scene.h \

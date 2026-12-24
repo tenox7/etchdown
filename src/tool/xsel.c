@@ -16,6 +16,7 @@ void ed_ts_free(ed_tsel *t)
     ed_hv_free(&t->f);
     ed_hv_free(&t->i);
     ed_hv_free(&t->g);
+    ed_hv_free(&t->x);
 }
 
 static void add_v(ed_tsel *t, ed_h v)
@@ -71,6 +72,13 @@ int ed_ts_pick(ed_tsel *t, ed_tctx *c, int x, int y, const ed_inf *at)
         for (i = 1; i < ED_GN(s, ED_GG); i++)
             if (ed_md_sel(m, ED_SK_GUIDE, (ed_h)i))
                 ed_hv_push(&t->g, (ed_h)i);
+        for (i = 1; i < ED_GN(s, ED_GS); i++)
+            if (ed_md_sel(m, ED_SK_SECT, (ed_h)i))
+                ed_hv_push(&t->x, (ed_h)i);
+    } else if (s == &m->s && !c->nosect &&
+               ed_pick_sect(c->cam, s, m->sets, m->nsets, (double)x,
+                            (double)y, c->ap, &h)) {
+        ed_hv_push(&t->x, h.h);                 /* a frame's line */
     } else if (at != NULL && at->type == ED_INF_ENDPOINT) {
         add_v(t, at->ent);                      /* a vertex alone */
     } else if (ed_pick_any(c->cam, s, m->sets, m->nsets, (double)x,
@@ -85,7 +93,7 @@ int ed_ts_pick(ed_tsel *t, ed_tctx *c, int x, int y, const ed_inf *at)
         else
             ed_hv_push(&t->i, h.h);
     }
-    return t->v.n + t->i.n + t->g.n;
+    return t->v.n + t->i.n + t->g.n + t->x.n;
 }
 
 /* a guide moved by M, or a copy of it */
@@ -105,6 +113,25 @@ static void guide_xf(ed_eset *s, ed_h g, const ed_m4 *M, int copy)
         ed_g_mkguide(s, p, v, d->fl);
     else
         ed_g_setguide(s, g, p, v);
+}
+
+/* a section plane moved by M, or a copy of it (not active) */
+static void sect_xf(ed_eset *s, ed_h x, const ed_m4 *M, int copy)
+{
+    const ed_gsect *d;
+    ed_v3 p, n;
+
+    if (!ed_g_alive(s, ED_GS, x))
+        return;
+    d = ED_GSP(s, x);
+    p = ed_m4_point(M, d->p);
+    n = ed_m4_dir(M, d->n);
+    if (ed_v3_len(n) <= 0.0)
+        return;                 /* scaled flat: leave it */
+    if (copy)
+        ed_g_mksect(s, p, n, 0);
+    else
+        ed_g_setsect(s, x, p, n);
 }
 
 int ed_ts_apply(ed_tctx *c, const ed_tsel *t, const ed_m4 *M, int copy,
@@ -127,6 +154,8 @@ int ed_ts_apply(ed_tctx *c, const ed_tsel *t, const ed_m4 *M, int copy,
                 rc = ed_md_inst_copy(m, t->i.a[i], &Mk);
             for (i = 0; i < t->g.n && rc == ED_G_OK; i++)
                 guide_xf(m->as, t->g.a[i], &Mk, 1);
+            for (i = 0; i < t->x.n && rc == ED_G_OK; i++)
+                sect_xf(m->as, t->x.a[i], &Mk, 1);
             tmp = Mk;
             ed_m4_mul(&Mk, M, &tmp);
         }
@@ -137,6 +166,8 @@ int ed_ts_apply(ed_tctx *c, const ed_tsel *t, const ed_m4 *M, int copy,
             rc = ed_md_inst_xform(m, t->i.a[i], M);
         for (i = 0; i < t->g.n && rc == ED_G_OK; i++)
             guide_xf(m->as, t->g.a[i], M, 0);
+        for (i = 0; i < t->x.n && rc == ED_G_OK; i++)
+            sect_xf(m->as, t->x.a[i], M, 0);
     }
     if (rc != ED_G_OK) {
         ed_strlcpy(m->err, ed_g_why, sizeof m->err);
@@ -178,6 +209,10 @@ static void select_new(ed_model *m)
         case ED_GG:
             fl = ((const ed_gguide *)b)->fl;
             k = ED_SK_GUIDE;
+            break;
+        case ED_GS:
+            fl = ((const ed_gsect *)b)->fl;
+            k = ED_SK_SECT;
             break;
         default:
             continue;

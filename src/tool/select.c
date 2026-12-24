@@ -137,6 +137,20 @@ static void click(ed_tctx *c, int x, int y, int clicks, int mods)
         set(c->m, ED_SK_DIM, h.h, mode == ED_SEL_SET ? ED_SEL_ADD : mode);
         return;
     }
+    /* a section plane's frame; a double click: it cuts, or no more */
+    if (!c->nosect && c->m->as == &c->m->s &&
+        ed_pick_sect(c->cam, c->m->as, c->m->sets, c->m->nsets, (double)x,
+                     (double)y, c->ap, &h)) {
+        if (clicks == 2 && mode == ED_SEL_SET) {
+            ed_md_sect_active(c->m, h.h, !(ED_GSP(c->m->as, h.h)->fl &
+                                           ED_S_ACTIVE));
+            return;
+        }
+        if (mode == ED_SEL_SET && clicks == 1)
+            ed_md_sel_clear(c->m);
+        set(c->m, ED_SK_SECT, h.h, mode == ED_SEL_SET ? ED_SEL_ADD : mode);
+        return;
+    }
     if (!ed_pick_any(c->cam, c->m->as, c->m->sets, c->m->nsets, (double)x,
                      (double)y, c->ap, c->hidden ? ED_PICK_HIDDEN : 0, &h)) {
         if (mode == ED_SEL_SET)

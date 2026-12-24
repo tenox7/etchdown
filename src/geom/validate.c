@@ -816,6 +816,20 @@ static int check(ed_eset *s, const ed_jrnl *j, char *msg, int msz)
                    x->off.z - x->off.z != 0.0))
             r = bad(&V, "dimension %d: the offset is not a vector", k);
     }
+    /* section planes: the normal is a unit vector, one active at most */
+    n = ED_GN(s, ED_GS);
+    for (nd = 0, k = 1; !r && k < n; k++) {
+        const ed_gsect *x = ED_GSP(s, k);
+
+        if (!alive(s, ED_GS, (ed_h)k))
+            continue;
+        if (!(fabs(ed_v3_len(x->n) - 1.0) <= 1e-9) ||
+            x->p.x - x->p.x != 0.0 || x->p.y - x->p.y != 0.0 ||
+            x->p.z - x->p.z != 0.0)
+            r = bad(&V, "section plane %d: not a plane", k);
+        else if ((x->fl & ED_S_ACTIVE) && ++nd > 1)
+            r = bad(&V, "section plane %d: a second active one", k);
+    }
     /* the set's own record: one at most, its name ends */
     n = ED_GN(s, ED_GD);
     for (nd = 0, k = 1; !r && k < n; k++)

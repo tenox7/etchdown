@@ -33,7 +33,8 @@ static const suite suites[] = {
     { "print", t_print },
     { "csg", t_csg },
     { "csg2", t_csg2 },
-    { "materials", t_materials }
+    { "materials", t_materials },
+    { "section", t_sect }
 };
 
 int main(void)

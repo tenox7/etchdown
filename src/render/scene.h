@@ -13,7 +13,7 @@
 #include "render/wmesh.h"
 
 #define ED_LOD_MAX  2
-#define ED_SCN_MAXB 26
+#define ED_SCN_MAXB 30
 #define ED_FIG_NV   46          /* the scale figure's corners */
 #define ED_FIG_X    (-110.0)    /* ... and its foot, mm: left of the bed */
 #define ED_FIG_Y    100.0
@@ -68,7 +68,7 @@ typedef struct {
 
     /* set by the caller: line batches drawn over the model (selected
        edges, hidden geometry), at every LOD */
-    const ed_lbatch *xb[13];
+    const ed_lbatch *xb[17];
     int    nxb;
 
     ed_lbatch b[ED_SCN_MAXB];

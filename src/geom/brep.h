@@ -24,7 +24,7 @@
 typedef ed_u32 ed_h;
 
 enum { ED_GV, ED_GE, ED_GC, ED_GL, ED_GF, ED_GU, ED_GI, ED_GG, ED_GD,
-       ED_GT, ED_GM, ED_GX, ED_GKINDS };
+       ED_GT, ED_GM, ED_GX, ED_GS, ED_GKINDS };
 
 #define ED_G_TOL    0.001       /* default merge tolerance, mm (ARCH 4.4) */
 
@@ -129,6 +129,16 @@ typedef struct {
     ed_u32 fl;
 } ed_gdim;
 
+/* A section plane (UX_SPEC 8), in the model's root set only: the plane
+   through p with the unit normal n.  The active one cuts the picture
+   of the model: what lies on n's side of it is not drawn.  The model
+   itself stays whole. */
+#define ED_S_ACTIVE 0x0002u
+typedef struct {
+    ed_v3  p, n;
+    ed_u32 fl;
+} ed_gsect;
+
 /* A set's own record (ARCHITECTURE 4.5), at most one alive: the name
    of a component's definition.  A set without it is a group's. */
 #define ED_DEF_COMP 0x0002u     /* a component: its copies share the set */
@@ -164,6 +174,7 @@ typedef union {
     ed_gdef d;
     ed_gmat m;
     ed_gdim x;
+    ed_gsect s;
 } ed_gimg;
 
 typedef struct {
@@ -223,6 +234,7 @@ typedef struct ed_eset {
 #define ED_GTP(s, h) (((ed_gdef *)(s)->p[ED_GT].a) + (h))
 #define ED_GMP(s, h) (((ed_gmat *)(s)->p[ED_GM].a) + (h))
 #define ED_GXP(s, h) (((ed_gdim *)(s)->p[ED_GX].a) + (h))
+#define ED_GSP(s, h) (((ed_gsect *)(s)->p[ED_GS].a) + (h))
 #define ED_GN(s, k)  ((s)->p[k].n)      /* handles run 1 .. ED_GN - 1 */
 
 /* ---- sets ---------------------------------------------------------- */
@@ -306,6 +318,11 @@ void ed_g_setdim(ed_eset *s, ed_h x, const ed_h *v, const ed_v3 *p,
                  ed_v3 off);
 /* where end i of dimension x is now */
 ed_v3 ed_g_dimend(const ed_eset *s, ed_h x, int i);
+/* section planes (n is made unit; fl: ED_S_ACTIVE or 0) */
+ed_h ed_g_mksect(ed_eset *s, ed_v3 p, ed_v3 n, ed_u32 fl);
+void ed_g_ksect(ed_eset *s, ed_h x);
+void ed_g_setsect(ed_eset *s, ed_h x, ed_v3 p, ed_v3 n);
+void ed_g_sectfl(ed_eset *s, ed_h x, ed_u32 set, ed_u32 clr);
 /* the set's own record: make or change it (name cut to fit), or NULL /
    0 if it has none */
 void ed_g_setdef(ed_eset *s, const char *name, ed_u32 fl);

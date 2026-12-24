@@ -7,6 +7,8 @@
 
 void ed_tl_setup(ed_tctx *c, ed_camera *cam, ed_camera *lcam, int w, int h)
 {
+    ed_plane pl;
+
     ed_cam_update(cam, w, h);
     c->cam = cam;
     if (c->m->npath > 0) {
@@ -17,6 +19,11 @@ void ed_tl_setup(ed_tctx *c, ed_camera *cam, ed_camera *lcam, int w, int h)
     }
     c->ic->sets = c->m->sets;
     c->ic->nsets = c->m->nsets;
+    /* what the active section plane cuts away is not picked */
+    if (!c->nocut && ed_md_sect_plane(c->m, &pl))
+        ed_pick_cut(&pl, c->m->npath > 0 ? &c->m->axf : NULL);
+    else
+        ed_pick_cut(NULL, NULL);
     c->gopt.eye = c->cam->eye;
     c->gopt.has_eye = 1;
 }

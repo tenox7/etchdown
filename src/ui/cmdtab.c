@@ -22,13 +22,14 @@ const char *const ed_menu_layout[] = {
     "-", "makeGroup", "makeComponent", "explode", "makeUnique",
     "editGroup", "closeGroup", "-", "hide", "unhideAll", "-",
     ">intersectFaces", "intersectModel", "intersectSelection",
-    "intersectContext", "<", "reverseFaces", "deleteGuides", "-",
-    "preferences", NULL,
+    "intersectContext", "<", "reverseFaces", "activeCut", "deleteGuides",
+    "-", "preferences", NULL,
     "view", ">toolbars", "standard", "largeToolSet", "<",
     ">faceStyle", "xray", "backEdges", "-", "wireframe", "hiddenLine",
     "shaded", "monochrome", "-", "wireMoving",
     "slideMoving", "wireEditing", "<", "-",
-    "axes", "ground", "hidden", "printerBed", ">printer", "*printers",
+    "axes", "ground", "hidden", "sectionPlanes", "sectionCuts",
+    "printerBed", ">printer", "*printers",
     "<", "scaleFigure", NULL,
     "camera", "previous", ">views", "iso", "top", "front", "right", "back",
     "left", "bottom", "<", "-", "parallel", "perspective", "-",
@@ -39,7 +40,8 @@ const char *const ed_menu_layout[] = {
     "rotate",
     "scale", "offset", "followMe", ">solidTools", "outerShell",
     "solidIntersect", "solidUnion", "solidSubtract", "solidTrim",
-    "solidSplit", "<", "-", "tape", "protractor", "dimension", "-",
+    "solidSplit", "<", "-", "tape", "protractor", "dimension",
+    "sectionPlane", "-",
     "orbit", "pan",
     "zoom", "-", "dropToBed", "centerOnBed", "printCheck", NULL,
     "window", "entityInfo", "materials", "outliner", "components",
@@ -70,7 +72,8 @@ const char *const ed_tb_layout[] = {
 const char *const ed_palette_layout[] = {
     "select", "makeGroup", "eraser", "paintBucket", "line", "arc", "rectangle",
     "circle", "polygon", "offset", "move", "pushpull", "rotate", "scale",
-    "tape", "protractor", "dimension", "orbit", "pan", "zoom",
+    "tape", "protractor", "dimension", "sectionPlane", "orbit", "pan",
+    "zoom",
     "zoomWindow",
     "zoomExtents", "previous", NULL
 };
@@ -79,8 +82,8 @@ const char *const ed_palette_layout[] = {
    "<", as in the menu bar */
 const char *const ed_ctx_layout[] = {
     "entityInfo", "-", "erase", ">intersectFaces", "intersectModel",
-    "intersectSelection", "intersectContext", "<", "reverseFaces", "-",
-    "makeGroup",
+    "intersectSelection", "intersectContext", "<", "reverseFaces",
+    "activeCut", "-", "makeGroup",
     "makeComponent", "explode", "makeUnique", "editGroup", "closeGroup",
     "hide", "-", "dropToBed", "centerOnBed",
     "-", "selectAll", "selectNone", "-", "deleteGuides", NULL
@@ -93,7 +96,7 @@ static const ed_tool *const tools[] = {
     &ed_tool_rotate, &ed_tool_tape, &ed_tool_scale, &ed_tool_protractor,
     &ed_tool_offset, &ed_tool_follow, &ed_tool_shell, &ed_tool_intersect,
     &ed_tool_union, &ed_tool_subtract, &ed_tool_trim, &ed_tool_split,
-    &ed_tool_bucket, &ed_tool_dim
+    &ed_tool_bucket, &ed_tool_dim, &ed_tool_sect
 };
 
 #define APP(ctx) ((ed_app *)(ctx))
@@ -201,6 +204,9 @@ static int e_faces(void *ctx, int arg)
     for (i = 1; i < ED_GN(m->as, ED_GF); i++)
         if (ed_md_sel(m, ED_SK_FACE, (ed_h)i))
             return 1;
+    for (i = 1; i < ED_GN(m->as, ED_GS); i++)   /* section planes too */
+        if (ed_md_sel(m, ED_SK_SECT, (ed_h)i))
+            return 1;
     return 0;
 }
 
@@ -220,6 +226,53 @@ static int e_intersect(void *ctx, int with)
 {
     ED_UNUSED(with);
     return APP(ctx)->model.nsel > 0;
+}
+
+/* the one selected section plane, or 0 */
+static ed_h one_sect(ed_model *m)
+{
+    ed_h x = 0;
+    int i;
+
+    if (m->as != &m->s)
+        return 0;
+    for (i = 1; i < ED_GN(&m->s, ED_GS); i++)
+        if (ed_md_sel(m, ED_SK_SECT, (ed_h)i)) {
+            if (x != 0)
+                return 0;
+            x = (ed_h)i;
+        }
+    return x;
+}
+
+/* Edit > Active Cut: the selected section plane cuts, or no more */
+static void c_actcut(void *ctx, int arg)
+{
+    ed_app *a = APP(ctx);
+    ed_h x = one_sect(&a->model);
+
+    ED_UNUSED(arg);
+    if (x == 0)
+        return;
+    ed_vp_cancel(a->vp);
+    done(a, ed_md_sect_active(&a->model, x,
+                              !(ED_GSP(&a->model.s, x)->fl & ED_S_ACTIVE))
+            != ED_G_OK ? ED_HINT_REFUSED : -1);
+}
+
+static int e_actcut(void *ctx, int arg)
+{
+    ED_UNUSED(arg);
+    return one_sect(&APP(ctx)->model) != 0;
+}
+
+static int k_actcut(void *ctx, int arg)
+{
+    ed_model *m = &APP(ctx)->model;
+    ed_h x = one_sect(m);
+
+    ED_UNUSED(arg);
+    return x != 0 && (ED_GSP(&m->s, x)->fl & ED_S_ACTIVE) != 0;
 }
 
 static void c_delguides(void *ctx, int arg)
@@ -265,6 +318,8 @@ static int vstate(ed_app *a, int vc)
     case ED_VC_FPS:    return ed_vp_state(a->vp, ED_VS_FPS);
     case ED_VC_LOD:    return ed_vp_state(a->vp, ED_VS_LOD);
     case ED_VC_HIDDEN: return a->show_hidden;
+    case ED_VC_SECTS:  return !a->no_sects;
+    case ED_VC_CUTS:   return !a->no_cuts;
     case ED_VC_XRAY:   return a->xray;
     case ED_VC_BACKEDGES: return a->backedges;
     case ED_VC_NAVWIRE: return a->nav_wire;
@@ -643,6 +698,7 @@ static const ed_cmd table[] = {
     { "redo", PUSH, 1, c_undo, e_undo, NULL },
     { "erase", PUSH, 0, c_erase, e_sel, NULL },
     { "reverseFaces", PUSH, 0, c_reverse, e_faces, NULL },
+    { "activeCut", TOGG, 0, c_actcut, e_actcut, k_actcut },
     { "deleteGuides", PUSH, 0, c_delguides, e_guides, NULL },
     { "selectAll", PUSH, 1, c_select, NULL, NULL },
     { "selectNone", PUSH, 0, c_select, e_sel, NULL },
@@ -674,6 +730,8 @@ static const ed_cmd table[] = {
     { "dropToBed", PUSH, 0, c_bed, e_model, NULL },
     { "centerOnBed", PUSH, 1, c_bed, e_model, NULL },
     { "hidden", TOGG, ED_VC_HIDDEN, c_flip, NULL, k_flip },
+    { "sectionPlanes", TOGG, ED_VC_SECTS, c_flip, NULL, k_flip },
+    { "sectionCuts", TOGG, ED_VC_CUTS, c_flip, NULL, k_flip },
     { "previous", PUSH, ED_VC_PREVIOUS, c_cam, NULL, NULL },
     { "iso", PUSH, ED_VIEW_ISO, c_std, NULL, NULL },
     { "top", PUSH, ED_VIEW_TOP, c_std, NULL, NULL },
@@ -705,6 +763,7 @@ static const ed_cmd table[] = {
     { "scale", RADI, 14, c_tool, NULL, k_tool },
     { "protractor", RADI, 15, c_tool, NULL, k_tool },
     { "dimension", RADI, 25, c_tool, NULL, k_tool },
+    { "sectionPlane", RADI, 26, c_tool, NULL, k_tool },
     { "offset", RADI, 16, c_tool, NULL, k_tool },
     { "followMe", RADI, 17, c_tool, NULL, k_tool },
     { "outerShell", RADI, 18, c_tool, NULL, k_tool },

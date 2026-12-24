@@ -19,7 +19,7 @@ static const char *const deflt[ED_IW_COUNT] = {
     "Guide", "Guide Point", "guides", "Position", "Solid Group", "Volume",
     "Mass", "Component", "Solid Component", "Definition", "In model",
     "Tag", "Material", "Front", "Back", "Default", "Dimension",
-    "dimensions"
+    "dimensions", "Section Plane", "section planes", "Active cut"
 };
 
 
@@ -156,8 +156,8 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
     ed_eset *s = m->as;
     ed_box bb;
     ed_h one = 0, l, c0, c;
-    int i, k, ne = 0, nf = 0, ni = 0, ng = 0, nx = 0;
-    ed_h g = 0, gi = 0, x = 0;
+    int i, k, ne = 0, nf = 0, ni = 0, ng = 0, nx = 0, nsp = 0;
+    ed_h g = 0, gi = 0, x = 0, sp = 0;
     double a = 0.0;
     ed_sreport r;
     ed_v3 cn[8];
@@ -208,6 +208,22 @@ void ed_info_text(ed_model *m, const char *const *w, ed_sbuf *b)
             nx++;
             x = (ed_h)i;
         }
+    for (i = 1; i < ED_GN(s, ED_GS) && i < m->selcap[ED_SK_SECT]; i++)
+        if (ed_md_sel(m, ED_SK_SECT, (ed_h)i)) {
+            nsp++;
+            sp = (ed_h)i;
+        }
+    if (nsp > 0 && ne + nf + ni + ng + nx == 0) {
+        /* section planes only */
+        if (nsp > 1)
+            ed_sb_printf(b, "%d %s\n", nsp, word(w, ED_IW_SECTS));
+        else if (ED_GSP(s, sp)->fl & ED_S_ACTIVE)
+            ed_sb_printf(b, "%s\n%s\n", word(w, ED_IW_SECT),
+                         word(w, ED_IW_ACTIVE));
+        else
+            ed_sb_printf(b, "%s\n", word(w, ED_IW_SECT));
+        return;
+    }
     if (ne + nf + ni + ng + nx == 0) {
         ed_sb_add(b, word(w, ED_IW_NONE));
         return;
