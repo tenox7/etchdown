@@ -1426,24 +1426,47 @@ void ed_vp_paste(ed_viewport *vp, int here)
         tool_event(vp, ED_TE_MOTION, x, y, st, 0);
 }
 
-void ed_vp_place(ed_viewport *vp, int k)
+/* what a->place holds hangs on the pointer, to place as a paste */
+static void placing(ed_viewport *vp)
 {
     ed_app *a = vp->app;
     Window r, ch;
     int rx, ry, x, y;
     unsigned int st;
 
-    ed_vp_cancel(vp);
-    if (a->tool == &ed_tool_paste)
-        ed_vp_tool(vp, &ed_tool_select);
-    ed_md_new(&a->place);
-    ed_md_clip_def(&a->model, k, &a->place);
     a->placing = 1;
     ed_vp_tool(vp, &ed_tool_paste);
     if (a->tool == &ed_tool_paste &&
         XQueryPointer(a->dpy, vp->win, &r, &ch, &rx, &ry, &x, &y, &st) &&
         x >= 0 && y >= 0 && x < (int)vp->w && y < (int)vp->h)
         tool_event(vp, ED_TE_MOTION, x, y, st, 0);
+}
+
+void ed_vp_place(ed_viewport *vp, int k)
+{
+    ed_app *a = vp->app;
+
+    ed_vp_cancel(vp);
+    if (a->tool == &ed_tool_paste)
+        ed_vp_tool(vp, &ed_tool_select);
+    ed_md_new(&a->place);
+    ed_md_clip_def(&a->model, k, &a->place);
+    placing(vp);
+}
+
+int ed_vp_place_text(ed_viewport *vp, const char *text, double size,
+                     double depth)
+{
+    ed_app *a = vp->app;
+    int rc;
+
+    ed_vp_cancel(vp);
+    if (a->tool == &ed_tool_paste)
+        ed_vp_tool(vp, &ed_tool_select);
+    rc = ed_md_text3d(&a->place, text, size, depth);
+    if (rc == ED_G_OK)
+        placing(vp);
+    return rc;
 }
 
 void ed_vp_bed(ed_viewport *vp, int center)

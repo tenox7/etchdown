@@ -4,6 +4,7 @@
 #include <string.h>
 #include "port/ed_port.h"
 #include "doc/model.h"
+#include "geom/text3d.h"
 #include "doc/material.h"
 #include "geom/solid.h"
 
@@ -633,6 +634,25 @@ int ed_md_reverse_sel(ed_model *m)
     ed_hv_free(&l);
     ed_hv_free(&x);
     return ed_md_commit(m) ? ED_G_OK : ED_G_FAIL;
+}
+
+/* ---- 3D Text ---------------------------------------------------------- */
+
+int ed_md_text3d(ed_model *t, const char *text, double size, double depth)
+{
+    ed_m4 I;
+    int k, rc;
+
+    ed_md_new(t);
+    k = ed_md_newset(t);
+    rc = ed_g_text3d(t->sets[k], text, size, depth);
+    if (rc != ED_G_OK) {
+        ed_md_new(t);
+        return rc;
+    }
+    ed_m4_ident(&I);
+    ed_g_mkinst(&t->s, (ed_u32)k, &I);
+    return ED_G_OK;
 }
 
 /* ---- section planes -------------------------------------------------- */

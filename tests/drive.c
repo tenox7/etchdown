@@ -752,6 +752,25 @@ static int run(char *line)
     } else if (IS("paste")) {
         set_tool(&ed_tool_paste);
         status();
+    } else if (IS("text3d") && n >= 4) {
+        /* text3d SIZE DEPTH TEXT: Tools > 3D Text; then it is placed
+           as a paste is */
+        cancel();
+        p = rest;
+        for (i = 0; i < 2; i++) {
+            p += strspn(p, " \t");
+            p += strcspn(p, " \t");
+        }
+        p += strspn(p, " \t");
+        k = ed_md_text3d(&CLIP, p, atof(tok[1]), atof(tok[2]));
+        if (k != ED_G_OK) {
+            C.refused = 1;
+            if (!QUIET)
+                printf("  no text: %s\n", k == ED_G_FAIL ? ed_g_why : "-");
+        } else {
+            set_tool(&ed_tool_paste);
+        }
+        status();
     } else if (IS("pastehere")) {
         cancel();
         ctx();

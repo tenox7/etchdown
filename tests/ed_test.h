@@ -69,5 +69,6 @@ void t_csg(void);
 void t_csg2(void);
 void t_materials(void);
 void t_sect(void);
+void t_text(void);
 
 #endif

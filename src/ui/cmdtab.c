@@ -41,7 +41,7 @@ const char *const ed_menu_layout[] = {
     "scale", "offset", "followMe", ">solidTools", "outerShell",
     "solidIntersect", "solidUnion", "solidSubtract", "solidTrim",
     "solidSplit", "<", "-", "tape", "protractor", "dimension",
-    "sectionPlane", "-",
+    "sectionPlane", "text3d", "-",
     "orbit", "pan",
     "zoom", "-", "dropToBed", "centerOnBed", "printCheck", NULL,
     "window", "entityInfo", "materials", "outliner", "components",
@@ -495,6 +495,12 @@ static int e_group(void *ctx, int what)
     return m->npath > 0;
 }
 
+static void c_text3d(void *ctx, int arg)
+{
+    ED_UNUSED(arg);
+    ed_text3d(APP(ctx));
+}
+
 static void c_tags(void *ctx, int arg)
 {
     ED_UNUSED(arg);
@@ -764,6 +770,7 @@ static const ed_cmd table[] = {
     { "protractor", RADI, 15, c_tool, NULL, k_tool },
     { "dimension", RADI, 25, c_tool, NULL, k_tool },
     { "sectionPlane", RADI, 26, c_tool, NULL, k_tool },
+    { "text3d", PUSH, 0, c_text3d, NULL, NULL },
     { "offset", RADI, 16, c_tool, NULL, k_tool },
     { "followMe", RADI, 17, c_tool, NULL, k_tool },
     { "outerShell", RADI, 18, c_tool, NULL, k_tool },

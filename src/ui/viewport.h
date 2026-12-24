@@ -67,6 +67,10 @@ void ed_vp_paste(ed_viewport *vp, int here);
 /* Components > Place: an instance of set k on the cursor (the Paste
    tool, from its own clipboard) */
 void ed_vp_place(ed_viewport *vp, int k);
+/* Tools > 3D Text: the text as solids (doc/model.h, ed_md_text3d) hangs
+   on the pointer, to place as a paste.  ED_G_OK, or why not. */
+int  ed_vp_place_text(ed_viewport *vp, const char *text, double size,
+                      double depth);
 /* Tools > Drop to Bed (0) or Center on Bed (1) */
 void ed_vp_bed(ed_viewport *vp, int center);
 

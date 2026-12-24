@@ -182,6 +182,13 @@ int  ed_md_hide(ed_model *m, int hide);
    origin, as a clipboard that pastes back into m as k itself. */
 void ed_md_clip_def(ed_model *m, int k, ed_model *t);
 
+/* 3D Text (UX_SPEC 8): t becomes a model that holds one group, the
+   text as solids on the plane z = 0 from the origin along x (capital
+   letters size mm high, depth mm thick; depth 0: flat faces).  It is
+   placed as a clipboard is pasted.  ED_G_OK, ED_G_SHORT (nothing to
+   draw) or ED_G_FAIL; t is empty then. */
+int  ed_md_text3d(ed_model *t, const char *text, double size, double depth);
+
 /* The clipboard (UX_SPEC 9.4): a model of its own.  ed_md_clip copies
    m's selection into t (an empty model) in world coordinates, with
    copies of the groups' sets; it returns how many entities.

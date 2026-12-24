@@ -17,7 +17,7 @@ GEOM_O = src/geom/brep.o src/geom/weld.o src/geom/insert.o \
          src/geom/pushpull.o src/geom/xform.o \
          src/geom/clone.o src/geom/fold.o src/geom/tri.o \
          src/geom/solid.o src/geom/follow.o src/geom/csg.o \
-         src/geom/section.o
+         src/geom/section.o src/geom/text3d.o
 DOC_O  = src/doc/undo.o src/doc/model.o src/doc/outline.o \
          src/doc/printer.o src/doc/solidop.o \
          src/doc/material.o
@@ -45,7 +45,7 @@ REND_O = src/render/xcolor.o src/render/r_xwire.o src/render/r_pex.o \
 UI_O   = src/ui/main.o src/ui/app.o src/ui/mainwin.o src/ui/cmdtab.o \
          src/ui/viewport.o src/ui/toolbar.o src/ui/files.o \
          src/ui/visual.o src/ui/probe.o src/ui/inspect.o src/ui/comps.o \
-         src/ui/outln.o src/ui/tags.o src/ui/printer.o \
+         src/ui/outln.o src/ui/tags.o src/ui/printer.o src/ui/textdlg.o \
          src/ui/matwin.o src/ui/speed.o src/ui/ndof.o src/ui/m3d.o \
          src/ui/prefs.o src/ui/pages.o src/ui/keys.o \
          src/ui/keyspage.o src/ui/gfxinfo.o
@@ -59,7 +59,7 @@ TEST_O = tests/tmain.o tests/t_port.o tests/t_math.o tests/t_view.o \
          tests/t_tool.o tests/t_model.o tests/t_group.o tests/t_icon.o \
          tests/t_soft.o tests/t_io.o tests/t_solid.o \
          tests/t_print.o tests/t_csg.o tests/t_mat.o tests/t_paint.o \
-         tests/t_bsp.o tests/t_sect.o
+         tests/t_bsp.o tests/t_sect.o tests/t_text.o
 FUZZ_O = tests/fuzz.o
 DRIVE_O = tests/drive.o
 
@@ -100,7 +100,7 @@ HDRS = src/port/ed_types.h src/port/ed_port.h src/math/vec.h \
        src/vcb/vcb.h src/cmd/cmd.h src/cmd/bind.h \
        src/cmd/icon.h src/ui/toolbar.h \
        src/view/camera.h src/view/nav.h src/view/pick.h \
-       src/view/dimline.h src/geom/section.h \
+       src/view/dimline.h src/geom/section.h src/geom/text3d.h \
        src/infer/infer.h src/tool/tool.h src/render/msnap.h \
        src/render/backend.h \
        src/render/wmesh.h src/render/testscn.h src/render/scene.h \

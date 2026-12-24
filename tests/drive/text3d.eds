@@ -1,0 +1,45 @@
+# 3D Text: the text as a group of solids, placed as a paste is; its
+# size; a word; flat text; undo; nothing to draw; save and open.
+size 800 600
+view iso
+# a capital I 60 mm high, 5 thick: a pixel of the letter is 1 mm
+text3d 60 5 I
+expect hint paste
+click @0,0,0
+expect groups 1
+expect sel 1
+expect valid
+expect box 0,0,0 29,69,5
+expect info Solid
+expect info Size: 29.0mm x 69.0mm x 5.0mm
+undo
+expect groups 0
+redo
+expect groups 1
+# a word beside it: every letter a solid, all one group
+text3d 20 2 Etch 0.13
+click @50,0,0
+expect groups 2
+expect sel 1
+expect info Solid
+expect valid
+# flat text is faces, no solid
+text3d 20 0 flat
+click @50,40,0
+expect groups 3
+expect info Group
+expect valid
+# nothing to draw
+text3d 0 2 none
+expect refused 1
+expect groups 3
+tool select
+select none
+extents
+move 5,5
+style shaded
+shot etdtext1.ppm
+save etdtext.etd
+open etdtext.etd
+expect groups 3
+expect valid

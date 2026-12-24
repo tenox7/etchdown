@@ -275,6 +275,7 @@ void ed_materials(ed_app *a);
 int  ed_materials_shown(ed_app *a);
 
 /* tags.c: Window > Tags: show/hide */
+void ed_text3d(ed_app *a);              /* Tools > 3D Text (textdlg.c) */
 void ed_tags(ed_app *a);
 int  ed_tags_shown(ed_app *a);
 /* outln.c: Window > Outliner: show/hide */
