@@ -1,0 +1,2 @@
+# the main window (instance etchdown); dialogs are <name>_popup
+etchdown.EtchDown.startMaximized: 1

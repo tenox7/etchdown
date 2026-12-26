@@ -1,0 +1,8 @@
+# IceWM for EtchDown on Xsdl: the main window maximized with no title
+# and no border, following the screen; dialogs framed and resizable
+HideTitleBarWhenMaximized=1
+HideBordersMaximized=1
+ShowTaskBar=0
+# EtchDown uses Alt with the mouse: move and size windows with Cmd
+MouseWinMove="Super+Pointer_Button1"
+MouseWinSize="Super+Pointer_Button3"
