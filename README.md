@@ -66,7 +66,7 @@ Only what differs from the preset is saved, as `key.<action>` lines in `~/.etchd
 
 ### Will it run on modern operating systems?
 
-Potentially. EtchDown is specifically intended for old school Unix workstations. Uses X11 and Motif. If your OS has these - great!
+Potentially. EtchDown is intentionally written for old school Unix workstations. Uses X11 and Motif. If your OS has these - great! For MacOS I added an app that has pre-packaged Xsdl+Etchdown.
 
 ### Whats up with the banana?
 
