@@ -658,6 +658,16 @@ static void t_3mf(void)
 /* glTF: the .glb's chunks, the .gltf's base64 the same bytes; one node
    an object; the open circle double-sided; the mirrored box's normals
    still outward (its top's normal up: glTF +Y) */
+/* the float at p is one we can compare: not 0, a denormal, an infinity
+   or a NaN (the index view read as floats has denormals, and the
+   Alpha's FPU traps on those: SIGFPE on OSF/1 3.2) */
+static int f32ok(const ed_u8 *p)
+{
+    unsigned long e = (ed_get_u32le(p) >> 23) & 0xFF;
+
+    return e != 0 && e != 0xFF;
+}
+
 static int b64v(int c)
 {
     const char *a =
@@ -724,9 +734,10 @@ static void t_gltf(void)
        views, 24 vertices each */
     up = 0;
     for (k = 0; k + 24 <= bl / 12; k++) {
-        if (ed_get_f32le(bin + 12 * k) > 0.239f &&
+        if (f32ok(bin + 12 * k) && ed_get_f32le(bin + 12 * k) > 0.239f &&
+            f32ok(bin + 12 * k + 4) &&
             ed_get_f32le(bin + 12 * k + 4) > 0.0099f &&
-            k + 24 < bl / 12 &&
+            k + 24 < bl / 12 && f32ok(bin + 12 * (k + 24) + 4) &&
             ed_get_f32le(bin + 12 * (k + 24) + 4) > 0.999f)
             up++;
     }
