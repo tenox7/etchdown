@@ -408,8 +408,6 @@ static String fallback[] = {
     "*scenesMenu.vase.mnemonic: T",
     "*scenesMenu.gears.labelString: Gears (print)",
     "*scenesMenu.gears.mnemonic: G",
-    "*scenesMenu.shuttle.labelString: Space Shuttle (print)",
-    "*scenesMenu.shuttle.mnemonic: p",
 #ifdef ED_SGI_LOGO
     "*scenesMenu.sgiLogo.labelString: SGI Logo",
     "*scenesMenu.sgiLogo.mnemonic: L",

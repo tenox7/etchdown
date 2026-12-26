@@ -6,7 +6,6 @@
 #include "ed_test.h"
 #include "port/ed_port.h"
 #include "geom/gops.h"
-#include "geom/solid.h"
 #include "render/testscn.h"
 #include "render/msnap.h"
 #include "render/scene.h"
@@ -228,7 +227,7 @@ static void t_builder(void)
 static void t_demos(void)
 {
     static const char *const demo[] = {
-        "house", "village", "castle", "chess", "vase", "gears", "shuttle",
+        "house", "village", "castle", "chess", "vase", "gears",
 #ifdef ED_SGI_LOGO
         "sgi",
 #endif
@@ -236,8 +235,6 @@ static void t_demos(void)
     };
     ed_model m;
     ed_msnap ms;
-    ed_sreport sr;
-    ed_v3 lo, hi, p;
     char msg[200];
     int i, k, bad, smooth;
 
@@ -263,25 +260,6 @@ static void t_demos(void)
             ED_CHECK(ms.mesh.ne > 200 && ms.mesh.np > 0);
         }
     }
-    /* the shuttle: its unions all worked, one solid; 106 mm long, 70
-       across, 38.5 high, on the ground */
-    ED_CHECK(ed_ts_model(&m, "shuttle") && m.nsets == 2);
-    ed_sd_check(m.sets[1], &sr);
-    ED_CHECK(sr.solid && sr.shells == 1 && sr.vol > 1.0e4);
-    ed_sd_free(&sr);
-    lo = hi = ED_GVP(m.sets[1], 1)->p;
-    for (k = 1; k < ED_GN(m.sets[1], ED_GV); k++)
-        if (ed_g_alive(m.sets[1], ED_GV, (ed_h)k)) {
-            p = ED_GVP(m.sets[1], k)->p;
-            lo = ed_v3_make(p.x < lo.x ? p.x : lo.x, p.y < lo.y ? p.y : lo.y,
-                            p.z < lo.z ? p.z : lo.z);
-            hi = ed_v3_make(p.x > hi.x ? p.x : hi.x, p.y > hi.y ? p.y : hi.y,
-                            p.z > hi.z ? p.z : hi.z);
-        }
-    ED_CHECK_NEAR(hi.x - lo.x, 106.0, 1e-6);
-    ED_CHECK_NEAR(hi.y - lo.y, 70.0, 1e-6);
-    ED_CHECK_NEAR(hi.z - lo.z, 38.5, 1e-6);
-    ED_CHECK_NEAR(lo.z, 0.0, 1e-9);
     ED_CHECK(ed_ts_model(&m, "cube") && ed_g_count(&m.s, ED_GF) == 6);
     ED_CHECK(!ed_ts_model(&m, "teapot"));
     ed_ms_free(&ms);

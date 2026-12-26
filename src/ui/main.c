@@ -16,8 +16,7 @@ static void usage(void)
     /* two strings: C89 compilers need only take 509 characters */
     printf("usage: etchdown [options] [X toolkit options] [model.etd]\n"
            "  -scene <name>   test scene: cube, stairs, stress, house,\n"
-           "                  village, castle, chess, vase, gears or\n"
-           "                  shuttle\n"
+           "                  village, castle, chess, vase or gears\n"
            "  -units <u>      display units: mm cm m in ft\n"
            "  -validate       check the whole model after every change\n"
            "  -spin           start with the scene spinning\n"

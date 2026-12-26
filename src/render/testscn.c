@@ -10,7 +10,7 @@
 /* the plain ones first: ED_TS_PLAIN of them */
 const char *const ed_ts_names[] = {
     "cube", "stairs", "stress", "house", "village", "castle", "chess",
-    "vase", "gears", "shuttle",
+    "vase", "gears",
 #ifdef ED_SGI_LOGO
     "sgi",                      /* IRIX builds only (ed_port.h) */
 #endif

@@ -51,7 +51,7 @@ const char *const ed_menu_layout[] = {
     "tags",
     "solidCheck", NULL,
     "debug", ">scenes", "cube", "stairs", "stress", "-", "house",
-    "village", "castle", "chess", "vase", "gears", "shuttle",
+    "village", "castle", "chess", "vase", "gears",
 #ifdef ED_SGI_LOGO
     "sgiLogo",
 #endif
@@ -806,9 +806,8 @@ static const ed_cmd table[] = {
     { "chess", PUSH, 6, c_scene, NULL, NULL },
     { "vase", PUSH, 7, c_scene, NULL, NULL },
     { "gears", PUSH, 8, c_scene, NULL, NULL },
-    { "shuttle", PUSH, 9, c_scene, NULL, NULL },
 #ifdef ED_SGI_LOGO
-    { "sgiLogo", PUSH, 10, c_scene, NULL, NULL },
+    { "sgiLogo", PUSH, 9, c_scene, NULL, NULL },
 #endif
     { "spin", TOGG, ED_VC_SPIN, c_flip, NULL, k_flip },
     { "fps", TOGG, ED_VC_FPS, c_flip, NULL, k_flip },
