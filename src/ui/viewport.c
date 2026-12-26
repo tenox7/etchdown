@@ -98,6 +98,7 @@ struct ed_viewport {
                                    a drag that began as an orbit */
     int           lx, ly, px, py;
     ed_v3         pivot;        /* Ctrl+drag zoom center */
+    double        pan_d;        /* the depth a pan holds (0: target's) */
     ed_camera     pend;         /* camera at the press, for history */
     int           pend_ok;
     Time          ob_time;      /* last orbit-button press: double-click */
@@ -1119,6 +1120,24 @@ static ed_v3 pick(ed_viewport *vp, int x, int y)
     return p;
 }
 
+/* The depth that a pan from pixel (x, y) holds (ed_nav_grab_depth):
+   an edge, a face or the ground there. */
+static double grab_depth(ed_viewport *vp, int x, int y)
+{
+    ed_model *m = &vp->app->model;
+    ed_v3 f;
+    int face;
+
+    if (vp->dirty)
+        snapshot(vp);
+    ed_cam_update(&vp->cam, vp->w, vp->h);
+    face = ed_pick_surface(&vp->cam, &m->s, m->sets, m->nsets, (double)x,
+                           (double)y, &f);
+    return ed_nav_grab_depth(&vp->cam, vp->ms.mesh.v, vp->ms.mesh.e,
+                             vp->ms.mesh.ne, (double)x, (double)y,
+                             APERTURE, face ? &f : NULL);
+}
+
 /* Zoom a step about pixel (x, y), as one wheel click or PageUp. */
 static void zoom_step(ed_viewport *vp, int x, int y, double f)
 {
@@ -1258,6 +1277,12 @@ void ed_vp_command(ed_viewport *vp, int cmd, int arg)
         }
         break;
     case ED_VC_EXTENTS:
+        fit(vp, &c);
+        go_to(vp, &c, 1);
+        break;
+    case ED_VC_RESET:           /* as at the start: the default camera */
+        ed_cam_init(&c);
+        c.dist = EMPTY_DIST;
         fit(vp, &c);
         go_to(vp, &c, 1);
         break;
@@ -1785,6 +1810,8 @@ static void start_nav(ed_viewport *vp, XButtonEvent *be, int mode)
     vp->nav_shift = 0;
     if (mode == NAV_ZOOM)
         vp->pivot = pick(vp, be->x, be->y);
+    if (mode == NAV_PAN)
+        vp->pan_d = grab_depth(vp, be->x, be->y);
     if (mode != NAV_ZWIN)
         overlay_only(vp);       /* the tool's feedback goes while moving */
 }
@@ -1956,8 +1983,11 @@ static void motion(ed_viewport *vp, XEvent *ev)
     }
     /* Shift switches orbit to pan and back mid-drag, as in SketchUp; not
        a drag of the Pan tool */
-    if (vp->nav_shift && (vp->nav == NAV_ORBIT || vp->nav == NAV_PAN))
+    if (vp->nav_shift && (vp->nav == NAV_ORBIT || vp->nav == NAV_PAN)) {
+        if (vp->nav == NAV_ORBIT && (ev->xmotion.state & ShiftMask))
+            vp->pan_d = grab_depth(vp, x, y);
         vp->nav = (ev->xmotion.state & ShiftMask) ? NAV_PAN : NAV_ORBIT;
+    }
 
     switch (vp->nav) {
     case NAV_ORBIT:
@@ -1966,7 +1996,8 @@ static void motion(ed_viewport *vp, XEvent *ev)
         break;
     case NAV_PAN:
         ed_cam_update(&vp->cam, vp->w, vp->h);
-        ed_nav_pan(&vp->cam, (double)(x - vp->lx), (double)(y - vp->ly));
+        ed_nav_pan_at(&vp->cam, (double)(x - vp->lx),
+                      (double)(y - vp->ly), vp->pan_d);
         break;
     case NAV_ZOOM:
         ed_cam_update(&vp->cam, vp->w, vp->h);

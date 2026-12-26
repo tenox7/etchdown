@@ -44,7 +44,8 @@ enum {
     ED_VC_EDITWIRE,     /* arg: on/off, ... > Wireframe While Editing */
     ED_VC_NAVSLIDE,     /* arg: on/off, ... > Slide Picture to Pan, Zoom */
     ED_VC_SECTS,        /* arg: on/off, View > Section Planes */
-    ED_VC_CUTS          /* arg: on/off, View > Section Cuts */
+    ED_VC_CUTS,         /* arg: on/off, View > Section Cuts */
+    ED_VC_RESET         /* Camera > Reset View */
 };
 
 /* ed_vp_state: what a menu check mark shows */

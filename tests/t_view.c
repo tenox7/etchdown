@@ -323,6 +323,57 @@ static void t_pick(void)
     at_px(&c, out, 400.0, 0.0, 1e-6);
 }
 
+/* Pan holds what is under the pointer, also with the target close to
+   the eye (once a pan of almost nothing) */
+static void t_pan_grab(void)
+{
+    ed_camera c;
+    ed_v3 v[2], p, g, o, dir;
+    int e[2] = { 0, 1 };
+    double x = 0.0, y = 0.0, d;
+
+    cam800(&c);
+    c.pitch = 0.0;
+    c.dist = 2.0;
+    ed_cam_update(&c, 800, 600);
+    p = ed_v3_add(c.target, ed_v3_scale(c.fwd, 3000.0));
+    p = ed_v3_add(p, ed_v3_scale(c.right, 50.0));
+    v[0] = ed_v3_sub(p, ed_v3_scale(c.right, 100.0));
+    v[1] = ed_v3_add(p, ed_v3_scale(c.right, 100.0));
+    ED_CHECK(ed_cam_project(&c, p, &x, &y));
+    d = ed_nav_grab_depth(&c, v, e, 1, x, y, 5.0, NULL);
+    ED_CHECK_NEAR(d, 3002.0, 1e-6);
+    ed_nav_pan_at(&c, 10.0, -5.0, d);
+    at_px(&c, p, x + 10.0, y - 5.0, 1e-6);
+
+    /* off the edge: the ground; the sky: none */
+    ed_cam_update(&c, 800, 600);
+    d = ed_nav_grab_depth(&c, v, e, 1, 400.0, 590.0, 5.0, NULL);
+    ed_cam_ray(&c, 400.0, 590.0, &o, &dir);
+    g = ed_v3_add(o, ed_v3_scale(dir, d / ed_v3_dot(dir, c.fwd)));
+    ED_CHECK(d > c.dist + 100.0);
+    ED_CHECK_NEAR(g.z, 0.0, 1e-6);
+    ed_nav_pan_at(&c, -20.0, 0.0, d);
+    at_px(&c, g, 380.0, 590.0, 1e-6);
+    ED_CHECK(ed_nav_grab_depth(&c, v, e, 1, 400.0, 0.0, 5.0, NULL) == 0.0);
+
+    /* a face point in front of the edge wins; one behind it does not */
+    ED_CHECK(ed_cam_project(&c, p, &x, &y));
+    g = ed_v3_sub(p, ed_v3_scale(c.fwd, 1000.0));
+    ED_CHECK_NEAR(ed_nav_grab_depth(&c, v, e, 1, x, y, 5.0, &g),
+                  ed_v3_dot(ed_v3_sub(g, c.eye), c.fwd), 1e-6);
+    g = ed_v3_add(p, ed_v3_scale(c.fwd, 1000.0));
+    ED_CHECK_NEAR(ed_nav_grab_depth(&c, v, e, 1, x, y, 5.0, &g),
+                  ed_v3_dot(ed_v3_sub(p, c.eye), c.fwd), 1e-6);
+    ED_CHECK_NEAR(ed_nav_grab_depth(&c, v, e, 1, 400.0, 0.0, 5.0, &g),
+                  ed_v3_dot(ed_v3_sub(g, c.eye), c.fwd), 1e-6);
+
+    /* parallel: the target's depth, as ed_nav_pan */
+    c.ortho = 1;
+    ed_cam_update(&c, 800, 600);
+    ED_CHECK(ed_nav_grab_depth(&c, v, e, 1, x, y, 5.0, &g) == 0.0);
+}
+
 static void t_horizon(void)
 {
     ed_camera c;
@@ -352,5 +403,6 @@ void t_view(void)
     t_std();
     t_recenter_lerp();
     t_pick();
+    t_pan_grab();
     t_horizon();
 }

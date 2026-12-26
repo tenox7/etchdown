@@ -188,6 +188,8 @@ static String fallback[] = {
     "*menuBar.camera.mnemonic: C",
     "*cameraMenu.previous.labelString: Previous",
     "*cameraMenu.previous.mnemonic: P",
+    "*cameraMenu.resetView.labelString: Reset View",
+    "*cameraMenu.resetView.mnemonic: R",
     "*cameraMenu.views.labelString: Standard Views",
     "*cameraMenu.views.mnemonic: S",
     "*viewsMenu.iso.labelString: Iso",

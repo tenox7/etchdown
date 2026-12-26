@@ -16,6 +16,9 @@ enum {
 
 /* Pan by a mouse move of (dx, dy) pixels: the scene follows the mouse. */
 void ed_nav_pan(ed_camera *c, double dx, double dy);
+/* The same for a point at depth d (from ed_nav_grab_depth): it moves
+   with the pointer; d 0: the target's depth. */
+void ed_nav_pan_at(ed_camera *c, double dx, double dy, double d);
 
 /* Zoom by factor (< 1 = in) about the world point p: p keeps its place
    on the screen. */
@@ -49,5 +52,12 @@ void ed_nav_lerp(ed_camera *r, const ed_camera *a, const ed_camera *b,
    neither (out is then the point at the target's depth). */
 int ed_nav_pick(const ed_camera *c, const ed_v3 *v, const int *e, int ne,
                 double sx, double sy, double aperture, ed_v3 *out);
+
+/* The depth of what a pan started at pixel (sx, sy) takes hold of: an
+   edge or the face point *face (NULL: none) the caller found there,
+   else the ground; 0: none, or a parallel view. */
+double ed_nav_grab_depth(const ed_camera *c, const ed_v3 *v, const int *e,
+                         int ne, double sx, double sy, double aperture,
+                         const ed_v3 *face);
 
 #endif

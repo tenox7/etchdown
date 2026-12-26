@@ -14,7 +14,15 @@ static void refresh(ed_camera *c)
 
 void ed_nav_pan(ed_camera *c, double dx, double dy)
 {
-    double k = 1.0 / c->scale;      /* mm per pixel at the target */
+    ed_nav_pan_at(c, dx, dy, 0.0);
+}
+
+/* A point at depth d moves with the pointer: the hand holds what it
+   took.  The target's depth when d is 0 or the view is parallel. */
+void ed_nav_pan_at(ed_camera *c, double dx, double dy, double d)
+{
+    double k = !c->ortho && d > 0.0 ? d / c->focal  /* mm per pixel */
+                                    : 1.0 / c->scale;
 
     c->target = ed_v3_sub(c->target, ed_v3_scale(c->right, dx * k));
     c->target = ed_v3_add(c->target, ed_v3_scale(c->up, dy * k));
@@ -252,4 +260,47 @@ int ed_nav_pick(const ed_camera *c, const ed_v3 *v, const int *e, int ne,
     }
     *out = ed_cam_at_depth(c, sx, sy);
     return 0;
+}
+
+/* The depth (mm from the eye along the view) for ed_nav_pan_at, of what
+   is under pixel (sx, sy): an edge or the face point *face, the nearer,
+   else the ground, else 0.  0 too in a parallel view.  The ground counts
+   out to GROUND_FAR times the target's distance or 4 times the farthest
+   edge, whichever is more: with the target close to the eye the first
+   alone leaves a pan of almost nothing, and near the horizon no limit
+   makes one of miles. */
+double ed_nav_grab_depth(const ed_camera *c, const ed_v3 *v, const int *e,
+                         int ne, double sx, double sy, double aperture,
+                         const ed_v3 *face)
+{
+    ed_v3 p, o, dir;
+    ed_plane ground;
+    double t, d, far = GROUND_FAR * c->dist;
+    int i, edge;
+
+    if (c->ortho)
+        return 0.0;
+    edge = ed_nav_pick(c, v, e, ne, sx, sy, aperture, &p) == 1;
+    if (face != NULL && (!edge || ed_v3_dot(ed_v3_sub(*face, c->eye), c->fwd)
+                                  < ed_v3_dot(ed_v3_sub(p, c->eye), c->fwd)))
+        p = *face;
+    else if (!edge) {
+        for (i = 0; i < 2 * ne; i++) {
+            d = 4.0 * ed_v3_dot(ed_v3_sub(v[e[i]], c->eye), c->fwd);
+            if (d > far)
+                far = d;
+        }
+        ed_cam_ray(c, sx, sy, &o, &dir);
+        ground = ed_plane_make(ed_v3_make(0.0, 0.0, 0.0),
+                               ed_v3_make(0.0, 0.0, 1.0));
+        if (!ed_plane_ray(&ground, o, dir, &t) || t <= 0.0)
+            return 0.0;
+        p = ed_v3_add(o, ed_v3_scale(dir, t));
+        if (ed_v3_dot(ed_v3_sub(p, c->eye), c->fwd) > far)
+            return 0.0;
+    }
+    d = ed_v3_dot(ed_v3_sub(p, c->eye), c->fwd);
+    if (d <= c->near_d)
+        return 0.0;
+    return d < ED_CAM_DIST_MAX ? d : ED_CAM_DIST_MAX;
 }
