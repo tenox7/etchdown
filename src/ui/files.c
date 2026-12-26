@@ -664,11 +664,13 @@ void ed_file_print_check(ed_app *a)
 
 void ed_file_export(ed_app *a, int fmt)
 {
-    static const char *const exts[3] = { ".stl", ".obj", ".3mf" };
-    static const int titles[3] = { ED_FS_T_STL, ED_FS_T_OBJ, ED_FS_T_3MF };
+    static const char *const exts[4] = { ".stl", ".obj", ".3mf", ".glb" };
+    static const int titles[4] = { ED_FS_T_STL, ED_FS_T_OBJ, ED_FS_T_3MF,
+                                   ED_FS_T_GLTF };
     static int only_sel;        /* the box, as the user last left it */
     const char *ext = exts[fmt];
-    int obj = fmt == 1;
+    int obj = fmt == 1 || fmt == 3;     /* not for printing */
+    size_t l;
     char path[1024], dir[1024], name[300], err[600], msg[1300], num[32];
     ed_xmesh x;
     ed_sbuf b;
@@ -688,11 +690,16 @@ void ed_file_export(ed_app *a, int fmt)
     dir_of(a->path, dir, sizeof dir);
     name_as(a, ext, name, sizeof name);
     for (;;) {
+        ext = exts[fmt];
         if (!choose(a, titles[fmt], ext, name, dir,
                     path, sizeof path, has_sel ? &only_sel : NULL)) {
             ed_xm_free(&x);
             return;
         }
+        /* glTF: .glb, or the text .gltf when the name says so */
+        l = strlen(path);
+        if (fmt == 3 && l > 5 && ed_strcasecmp(path + l - 5, ".gltf") == 0)
+            ext = ".gltf";
         with_ext(path, sizeof path, ext);
         if (may_write(a, path, 0))
             break;
@@ -708,8 +715,8 @@ void ed_file_export(ed_app *a, int fmt)
             return;
         }
     }
-    /* the print check, before the file is written; not for OBJ, which
-       is for game engines and Blender */
+    /* the print check, before the file is written; not for OBJ and
+       glTF, which are for game engines and Blender */
     memset(&pc, 0, sizeof pc);
     if (!obj) {
         ed_pc_check(&x, fmt == 0, ED_G_TOL, &pc);
@@ -719,7 +726,9 @@ void ed_file_export(ed_app *a, int fmt)
         }
     }
     ed_sb_init(&b);
-    if (obj)
+    if (fmt == 3)
+        ed_xm_gltf(&x, strcmp(ext, ".glb") == 0, &b);
+    else if (obj)
         ed_xm_obj(&x, mm_of(a->res.obj_units),
                   a->res.obj_up == NULL || a->res.obj_up[0] != 'z',
                   a->res.obj_units != NULL ? a->res.obj_units : "m", &b);

@@ -1,0 +1,36 @@
+# glTF export: a painted box, a component copied 3x, a loose face; .glb
+# and .gltf.  The bytes' checks are in t_io.c (t_gltf).
+size 800 600
+view iso
+tool rect
+click @0,0,0
+type 40,20
+tool push
+click @20,10,0
+type 10
+extents
+style shaded
+tool bucket
+material Red CC3030
+click @20,10,10
+tool rect
+click @60,0,0
+type 4,4
+tool push
+click @62,2,0
+type 8
+tool select
+tclick @62,2,8
+component Peg
+expect groups 1
+tool move
+click @60,0,0 ctrl
+move @70,0,0 ctrl
+type 10
+type 3x
+expect groups 4
+export glb etdgl.glb
+export gltf etdgl.gltf
+expect valid
+remove etdgl.glb
+remove etdgl.gltf

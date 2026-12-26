@@ -1038,6 +1038,8 @@ static int run(char *line)
         ed_sb_init(&b);
         if (strcmp(tok[1], "obj") == 0)
             ed_xm_obj(&xm, 1000.0, 1, "m", &b);
+        else if (strcmp(tok[1], "glb") == 0 || strcmp(tok[1], "gltf") == 0)
+            ed_xm_gltf(&xm, tok[1][2] == 'b', &b);
         else if (strcmp(tok[1], "3mf") == 0)
             ed_xm_3mf(&xm, &b);
         else

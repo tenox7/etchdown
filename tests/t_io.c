@@ -655,6 +655,109 @@ static void t_3mf(void)
     ed_md_free(&m);
 }
 
+/* glTF: the .glb's chunks, the .gltf's base64 the same bytes; one node
+   an object; the open circle double-sided; the mirrored box's normals
+   still outward (its top's normal up: glTF +Y) */
+static int b64v(int c)
+{
+    const char *a =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const char *p;
+
+    p = c != '\0' ? strchr(a, c) : NULL;
+    return p != NULL ? (int)(p - a) : -1;
+}
+
+static void t_gltf(void)
+{
+    ed_model m;
+    ed_xmesh x;
+    ed_sbuf b, t;
+    const ed_u8 *p, *bin;
+    const char *j, *u;
+    unsigned long jl, bl, k, n, v;
+    int i, ok, up;
+
+    ed_md_init(&m);
+    ed_sb_init(&b);
+    ed_sb_init(&t);
+    build(&m);
+    ed_xm_build(&x, &m);
+    ED_CHECK(x.nf == 6 * 3 + 1 && x.tf[x.nt - 1] == x.nf - 1);
+    ed_xm_gltf(&x, 1, &b);
+    p = (const ed_u8 *)b.s;
+    ED_CHECK(b.n > 28 && memcmp(p, "glTF", 4) == 0);
+    if (b.n <= 28) {
+        ed_sb_free(&b);
+        ed_sb_free(&t);
+        ed_xm_free(&x);
+        ed_md_free(&m);
+        return;
+    }
+    jl = ed_get_u32le(p + 12);
+    ED_CHECK(ed_get_u32le(p + 4) == 2 && ed_get_u32le(p + 8) == b.n);
+    ED_CHECK(memcmp(p + 16, "JSON", 4) == 0 && jl % 4 == 0);
+    bl = ed_get_u32le(p + 20 + jl);
+    bin = p + 28 + jl;
+    ED_CHECK(memcmp(p + 24 + jl, "BIN", 4) == 0 && bl % 4 == 0 &&
+             28 + jl + bl == b.n);
+    j = (const char *)p + 20;
+    ED_CHECK(count_of(j, jl, "\"version\":\"2.0\"") == 1);
+    ED_CHECK(count_of(j, jl, "\"mesh\":") == 4);
+    ED_CHECK(count_of(j, jl, "\"name\":\"Model\"") == 2);   /* node, mesh */
+    ED_CHECK(count_of(j, jl, "\"name\":\"Group 3\"") == 2);
+    ED_CHECK(count_of(j, jl, "\"doubleSided\":true") == 1);
+    ED_CHECK(count_of(j, jl, "\"name\":\"Default\"") == 2);
+    ED_CHECK(count_of(j, jl, "\"POSITION\"") == 4);
+    ED_CHECK(count_of(j, jl, "\"uri\"") == 0);
+    ED_CHECK(count_of(j, jl, "\"max\":[0.05999999865889549,"
+                      "0.009999999776482582,0]") == 1);
+    /* the mirrored box (x 240..300 mm): its points at y 0.01 (the top)
+       have the normal (0 1 0); positions and normals are in pairs of
+       views, 24 vertices each */
+    up = 0;
+    for (k = 0; k + 24 <= bl / 12; k++) {
+        if (ed_get_f32le(bin + 12 * k) > 0.239f &&
+            ed_get_f32le(bin + 12 * k + 4) > 0.0099f &&
+            k + 24 < bl / 12 &&
+            ed_get_f32le(bin + 12 * (k + 24) + 4) > 0.999f)
+            up++;
+    }
+    ED_CHECK(up >= 3);
+    /* the text form: the same buffer in base64 */
+    ed_xm_gltf(&x, 0, &t);
+    ED_CHECK(t.s[0] == '{' && t.s[t.n - 1] == '\n');
+    u = strstr(t.s, "base64,");
+    ok = u != NULL;
+    for (u = ok ? u + 7 : u, k = 0, n = 0, v = 0; ok && *u != '"'; u++) {
+        if (*u == '=')
+            continue;
+        i = b64v(*u);
+        if (i < 0) {
+            ok = 0;
+            break;
+        }
+        v = (v << 6) | (unsigned long)i;
+        if (++n % 4 == 0 || u[1] == '=' || u[1] == '"') {
+            /* 4 digits: 3 bytes; at the end 2 or 3 digits: 1 or 2 */
+            int got = (int)(n % 4 == 0 ? 3 : n % 4 - 1), q;
+
+            if (n % 4 != 0) {
+                v <<= 6 * (4 - n % 4);
+                n += 4 - n % 4;
+            }
+            for (q = 0; q < got && ok; q++, k++)
+                ok = k < bl && bin[k] == ((v >> (16 - 8 * q)) & 0xFF);
+            v = 0;
+        }
+    }
+    ED_CHECK(ok && k == bl);
+    ed_sb_free(&b);
+    ed_sb_free(&t);
+    ed_xm_free(&x);
+    ed_md_free(&m);
+}
+
 /* unsaved changes: the undo state numbers */
 /* STL import: what export wrote comes back as the same solids, the
    triangles of one plane merged into one face */
@@ -1226,6 +1329,7 @@ void t_io(void)
     t_tri();
     t_stl();
     t_3mf();
+    t_gltf();
     t_stlin();
     t_inflate();
     t_zipget();

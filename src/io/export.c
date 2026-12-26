@@ -35,12 +35,48 @@ static void add_tri(ed_xmesh *x, int a, int b, int c, int col)
         x->t = (int *)ed_realloc(x->t, (size_t)x->capt * sizeof(int));
         x->tc = (int *)ed_realloc(x->tc, (size_t)x->capt / 3 *
                                   sizeof(int));
+        x->tf = (int *)ed_realloc(x->tf, (size_t)x->capt / 3 *
+                                  sizeof(int));
     }
     x->t[3 * x->nt] = a;
     x->t[3 * x->nt + 1] = b;
     x->t[3 * x->nt + 2] = c;
     x->tc[x->nt] = col;
+    x->tf[x->nt] = x->nf - 1;
     x->nt++;
+}
+
+/* a new face, its normal n (unit) */
+static void add_face(ed_xmesh *x, ed_v3 n)
+{
+    if (x->nf + 1 > x->capf) {
+        x->capf = x->capf ? x->capf * 2 : 256;
+        x->fn = (double *)ed_realloc(x->fn, (size_t)x->capf * 3 *
+                                     sizeof(double));
+    }
+    x->fn[3 * x->nf] = n.x;
+    x->fn[3 * x->nf + 1] = n.y;
+    x->fn[3 * x->nf + 2] = n.z;
+    x->nf++;
+}
+
+/* the normal of the outer loop's n points p (Newell), placed by M */
+static ed_v3 loop_normal(const ed_v3 *p, int n, const ed_m4 *M)
+{
+    ed_v3 s, a, b;
+    double l;
+    int i;
+
+    s = ed_v3_make(0.0, 0.0, 0.0);
+    for (i = 0; i < n; i++) {
+        a = ed_m4_point(M, p[i]);
+        b = ed_m4_point(M, p[(i + 1) % n]);
+        s.x += (a.y - b.y) * (a.z + b.z);
+        s.y += (a.z - b.z) * (a.x + b.x);
+        s.z += (a.x - b.x) * (a.y + b.y);
+    }
+    l = ed_v3_len(s);
+    return l > 0.0 ? ed_v3_scale(s, 1.0 / l) : ed_v3_make(0.0, 0.0, 1.0);
 }
 
 /* material h of m as an index in x->mc (added when new); -1 none */
@@ -89,7 +125,7 @@ static double det3(const ed_m4 *M)
            a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
 }
 
-static void add_object(ed_xmesh *x, int id)
+static void add_object(ed_xmesh *x, int id, const char *name)
 {
     if (x->nob == x->capob) {
         x->capob = x->capob ? x->capob * 2 : 16;
@@ -97,11 +133,14 @@ static void add_object(ed_xmesh *x, int id)
         x->opol = (int *)ed_realloc(x->opol, (size_t)x->capob * sizeof(int));
         x->oid = (int *)ed_realloc(x->oid, (size_t)x->capob * sizeof(int));
         x->ot = (int *)ed_realloc(x->ot, (size_t)x->capob * sizeof(int));
+        x->on = (char (*)[ED_DEF_NAME])ed_realloc(x->on, (size_t)x->capob *
+                                                  ED_DEF_NAME);
     }
     x->op[x->nob] = x->np;
     x->ot[x->nob] = x->nt;
     x->opol[x->nob] = x->npn;
     x->oid[x->nob] = id;
+    ed_strlcpy(x->on[x->nob], name, ED_DEF_NAME);
     x->nob++;
 }
 
@@ -116,10 +155,12 @@ static void walk(ed_xmesh *x, ed_model *m, int k, const ed_m4 *M,
     ed_gface *f;
     ed_ginst *in;
     ed_m4 A, B;
+    ed_v3 n;
 
     if (deep > MAXDEEP)
         return;
-    add_object(x, k == 0 ? 0 : ++*copies);
+    add_object(x, k == 0 ? 0 : ++*copies, k == 0 ? "" :
+               ed_md_def_name(m, k));
     flip = det3(M) < 0.0;
     vm = (int *)ed_calloc((size_t)ED_GN(s, ED_GV) + 1, sizeof(int));
     for (i = 1; i < ED_GN(s, ED_GF); i++) {
@@ -130,6 +171,12 @@ static void walk(ed_xmesh *x, ed_model *m, int k, const ed_m4 *M,
         col = mat_index(x, m, ED_FM_FRONT(f->mat) ? ED_FM_FRONT(f->mat) :
                         imat);
         ed_g_floops(s, (ed_h)i, &L);
+        n = ed_v3_make(0.0, 0.0, 1.0);
+        if (L.nl > 0)
+            n = loop_normal(L.p, L.len[0], M);
+        if (flip)
+            n = ed_v3_scale(n, -1.0);
+        add_face(x, n);
         for (j = 0; j < L.np; j++)
             if (vm[L.v[j]] == 0)
                 vm[L.v[j]] = add_point(x, ed_m4_point(M, L.p[j])) + 1;
@@ -220,6 +267,9 @@ void ed_xm_free(ed_xmesh *x)
     ed_free(x->oid);
     ed_free(x->ot);
     ed_free(x->tc);
+    ed_free(x->tf);
+    ed_free(x->fn);
+    ed_free(x->on);
     ed_free(x->mc);
     ed_free(x->mn);
     memset(x, 0, sizeof *x);
@@ -257,17 +307,18 @@ static int count(const int *e, int n, int a, int b)
     return k;
 }
 
-int ed_xm_open_edges(const ed_xmesh *x)
+/* the open edges of the nt triangles t */
+static int open_edges(const int *t, int nt)
 {
-    int n = 3 * x->nt, *e, k, j, bad = 0;
+    int n = 3 * nt, *e, k, j, bad = 0;
 
     if (n == 0)
         return 0;
     e = (int *)ed_malloc((size_t)n * 2 * sizeof(int));
-    for (k = 0; k < x->nt; k++)
+    for (k = 0; k < nt; k++)
         for (j = 0; j < 3; j++) {
-            e[2 * (3 * k + j)] = x->t[3 * k + j];
-            e[2 * (3 * k + j) + 1] = x->t[3 * k + (j + 1) % 3];
+            e[2 * (3 * k + j)] = t[3 * k + j];
+            e[2 * (3 * k + j) + 1] = t[3 * k + (j + 1) % 3];
         }
     qsort(e, (size_t)n, 2 * sizeof(int), ecmp);
     for (k = 0; k < n; k++)
@@ -276,6 +327,11 @@ int ed_xm_open_edges(const ed_xmesh *x)
             bad++;
     ed_free(e);
     return bad;
+}
+
+int ed_xm_open_edges(const ed_xmesh *x)
+{
+    return open_edges(x->t, x->nt);
 }
 
 /* ---- STL --------------------------------------------------------------- */
@@ -508,4 +564,350 @@ void ed_xm_3mf(const ed_xmesh *x, ed_sbuf *b)
     ed_zip_add(&z, "3D/3dmodel.model", m.s, m.n);
     ed_zip_end(&z);
     ed_sb_free(&m);
+}
+
+/* ---- glTF 2.0 ---------------------------------------------------------- */
+
+#define GL_FLOAT_T      5126
+#define GL_UINT_T       5125
+#define GL_ARRAY_T      34962
+#define GL_ELEMENT_T    34963
+
+typedef struct {
+    ed_sbuf bin;                /* the buffer */
+    ed_sbuf acc, view, mat, mesh, node;     /* the JSON arrays' items */
+    int nacc, nmat;
+    int *mid;                   /* (material + 1) * 2 + double-sided: the
+                                   glTF material, or -1 */
+} gltf;
+
+/* a number for JSON: exact, with '.' (no locale is set) */
+static void jnum(ed_sbuf *b, double v)
+{
+    char t[40];
+
+    ed_etd_num(v, t);
+    ed_sb_add(b, t);
+}
+
+/* s as a JSON string: UTF-8 as it is, other bytes as Latin-1 */
+static void jstr(ed_sbuf *b, const char *s)
+{
+    const unsigned char *u = (const unsigned char *)s;
+    int utf8 = 1, k, i;
+
+    for (i = 0; u[i] != '\0' && utf8; i++) {
+        if (u[i] < 0x80)
+            continue;
+        k = (u[i] & 0xE0) == 0xC0 ? 1 : (u[i] & 0xF0) == 0xE0 ? 2 :
+            (u[i] & 0xF8) == 0xF0 ? 3 : -1;
+        for (utf8 = k > 0; utf8 && k > 0; k--)
+            utf8 = (u[++i] & 0xC0) == 0x80;
+    }
+    ed_sb_add(b, "\"");
+    for (i = 0; u[i] != '\0'; i++) {
+        if (u[i] == '"' || u[i] == '\\')
+            ed_sb_printf(b, "\\%c", u[i]);
+        else if (u[i] < 0x20 || (u[i] >= 0x80 && !utf8))
+            ed_sb_printf(b, "\\u%04x", (unsigned)u[i]);
+        else
+            ed_sb_mem(b, u + i, 1);
+    }
+    ed_sb_add(b, "\"");
+}
+
+static void comma(ed_sbuf *b)
+{
+    if (b->n > 0)
+        ed_sb_add(b, ",");
+}
+
+/* sRGB 0..255 to the linear 0..1 glTF wants */
+static double lin(unsigned long c)
+{
+    double v = (double)(c & 0xFF) / 255.0;
+
+    return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+}
+
+/* the glTF material for x's material c (-1: the default), double-sided
+   or not */
+static int material(gltf *g, const ed_xmesh *x, int c, int ds)
+{
+    int *m = &g->mid[(c + 1) * 2 + ds];
+    unsigned long rgb = c >= 0 ? x->mc[c] : 0xFFFFFFUL;
+
+    if (*m >= 0)
+        return *m;
+    comma(&g->mat);
+    ed_sb_add(&g->mat, "{\"name\":");
+    jstr(&g->mat, c >= 0 ? x->mn[c] : "Default");
+    ed_sb_add(&g->mat, ",\"pbrMetallicRoughness\":{\"baseColorFactor\":[");
+    jnum(&g->mat, lin(rgb >> 16));
+    ed_sb_add(&g->mat, ",");
+    jnum(&g->mat, lin(rgb >> 8));
+    ed_sb_add(&g->mat, ",");
+    jnum(&g->mat, lin(rgb));
+    ed_sb_add(&g->mat, ",1],\"metallicFactor\":0,\"roughnessFactor\":1}");
+    if (ds)
+        ed_sb_add(&g->mat, ",\"doubleSided\":true");
+    ed_sb_add(&g->mat, "}");
+    *m = g->nmat++;
+    return *m;
+}
+
+/* n items of type ("VEC3", "SCALAR") from data d (len bytes) as a
+   buffer view and an accessor; mn, mx: the min and max (VEC3), or NULL.
+   Returns the accessor. */
+static int accessor(gltf *g, const ed_sbuf *d, int n, const char *type,
+                    int comp, int target, const double *mn, const double *mx)
+{
+    int i;
+
+    comma(&g->view);
+    ed_sb_printf(&g->view, "{\"buffer\":0,\"byteOffset\":%lu,"
+                 "\"byteLength\":%lu,\"target\":%d}",
+                 (unsigned long)g->bin.n, (unsigned long)d->n, target);
+    ed_sb_mem(&g->bin, d->s, d->n);
+    comma(&g->acc);
+    ed_sb_printf(&g->acc, "{\"bufferView\":%d,\"componentType\":%d,"
+                 "\"count\":%d,\"type\":\"%s\"", g->nacc, comp, n, type);
+    if (mn != NULL) {
+        for (i = 0; i < 2; i++) {
+            ed_sb_add(&g->acc, i == 0 ? ",\"min\":[" : ",\"max\":[");
+            jnum(&g->acc, (i == 0 ? mn : mx)[0]);
+            ed_sb_add(&g->acc, ",");
+            jnum(&g->acc, (i == 0 ? mn : mx)[1]);
+            ed_sb_add(&g->acc, ",");
+            jnum(&g->acc, (i == 0 ? mn : mx)[2]);
+            ed_sb_add(&g->acc, "]");
+        }
+    }
+    ed_sb_add(&g->acc, "}");
+    return g->nacc++;
+}
+
+/* v (world, mm or a direction) as 3 floats in glTF space: Y up, s
+   (1/1000: meters); the floats' own min and max kept */
+static void put3(ed_sbuf *b, ed_v3 v, double s, double *mn, double *mx)
+{
+    ed_u8 r[12];
+    ed_f32 f[3];
+    int i;
+
+    f[0] = (ed_f32)(v.x * s);
+    f[1] = (ed_f32)(v.z * s);
+    f[2] = (ed_f32)(-v.y * s);
+    for (i = 0; i < 3; i++) {
+        ed_put_f32le(r + 4 * i, f[i]);
+        if (mn != NULL && (double)f[i] < mn[i])
+            mn[i] = (double)f[i];
+        if (mx != NULL && (double)f[i] > mx[i])
+            mx[i] = (double)f[i];
+    }
+    ed_sb_mem(b, r, 12);
+}
+
+/* object k's triangles of material c: one primitive */
+static void primitive(gltf *g, const ed_xmesh *x, int k, int c, int ds,
+                      int *vf, int *vi)
+{
+    ed_sbuf pos, nrm, idx;
+    ed_u8 r[4];
+    double mn[3], mx[3];
+    int t0 = x->ot[k], t1 = k + 1 < x->nob ? x->ot[k + 1] : x->nt;
+    int p0 = x->op[k], p1 = k + 1 < x->nob ? x->op[k + 1] : x->np;
+    int i, j, p, f, nv = 0, ni = 0, a;
+
+    ed_sb_init(&pos);
+    ed_sb_init(&nrm);
+    ed_sb_init(&idx);
+    for (i = 0; i < 3; i++) {
+        mn[i] = 1e300;
+        mx[i] = -1e300;
+    }
+    for (i = 0; i < p1 - p0; i++)
+        vf[i] = -1;
+    /* a vertex a point of a face: the faces' triangles come in a row */
+    for (i = t0; i < t1; i++) {
+        if (x->tc[i] != c)
+            continue;
+        f = x->tf[i];
+        for (j = 0; j < 3; j++) {
+            p = x->t[3 * i + j] - p0;
+            if (vf[p] != f) {
+                vf[p] = f;
+                vi[p] = nv++;
+                put3(&pos, pt(x, p0 + p), 0.001, mn, mx);
+                put3(&nrm, ed_v3_make(x->fn[3 * f], x->fn[3 * f + 1],
+                                      x->fn[3 * f + 2]), 1.0, NULL, NULL);
+            }
+            ed_put_u32le(r, (ed_u32)vi[p]);
+            ed_sb_mem(&idx, r, 4);
+            ni++;
+        }
+    }
+    a = accessor(g, &pos, nv, "VEC3", GL_FLOAT_T, GL_ARRAY_T, mn, mx);
+    accessor(g, &nrm, nv, "VEC3", GL_FLOAT_T, GL_ARRAY_T, NULL, NULL);
+    accessor(g, &idx, ni, "SCALAR", GL_UINT_T, GL_ELEMENT_T, NULL, NULL);
+    ed_sb_printf(&g->mesh, "{\"attributes\":{\"POSITION\":%d,"
+                 "\"NORMAL\":%d},\"indices\":%d,\"material\":%d}",
+                 a, a + 1, a + 2, material(g, x, c, ds));
+    ed_sb_free(&pos);
+    ed_sb_free(&nrm);
+    ed_sb_free(&idx);
+}
+
+static const char b64[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static void base64(ed_sbuf *b, const ed_u8 *p, size_t n)
+{
+    char q[4];
+    unsigned long v;
+    size_t i;
+
+    for (i = 0; i < n; i += 3) {
+        v = (unsigned long)p[i] << 16;
+        if (i + 1 < n)
+            v |= (unsigned long)p[i + 1] << 8;
+        if (i + 2 < n)
+            v |= p[i + 2];
+        q[0] = b64[(v >> 18) & 63];
+        q[1] = b64[(v >> 12) & 63];
+        q[2] = i + 1 < n ? b64[(v >> 6) & 63] : '=';
+        q[3] = i + 2 < n ? b64[v & 63] : '=';
+        ed_sb_mem(b, q, 4);
+    }
+}
+
+void ed_xm_gltf(const ed_xmesh *x, int glb, ed_sbuf *b)
+{
+    gltf g;
+    ed_sbuf js;
+    ed_u8 h[12];
+    int k, i, c, t0, t1, ds, np, first, nmesh = 0, *vf, *vi, *seen;
+    char nm[64];
+
+    memset(&g, 0, sizeof g);
+    ed_sb_init(&g.bin);
+    ed_sb_init(&g.acc);
+    ed_sb_init(&g.view);
+    ed_sb_init(&g.mat);
+    ed_sb_init(&g.mesh);
+    ed_sb_init(&g.node);
+    ed_sb_init(&js);
+    g.mid = (int *)ed_malloc((size_t)(x->nmc + 1) * 2 * sizeof(int));
+    for (i = 0; i < (x->nmc + 1) * 2; i++)
+        g.mid[i] = -1;
+    seen = (int *)ed_malloc((size_t)(x->nmc + 1) * sizeof(int));
+    for (np = 1, k = 0; k < x->nob; k++) {
+        i = (k + 1 < x->nob ? x->op[k + 1] : x->np) - x->op[k];
+        np = i > np ? i : np;
+    }
+    vf = (int *)ed_malloc((size_t)np * sizeof(int));
+    vi = (int *)ed_malloc((size_t)np * sizeof(int));
+    for (k = 0; k < x->nob; k++) {
+        t0 = x->ot[k];
+        t1 = k + 1 < x->nob ? x->ot[k + 1] : x->nt;
+        if (t1 <= t0)
+            continue;
+        ds = open_edges(x->t + 3 * t0, t1 - t0) > 0;
+        comma(&g.mesh);
+        comma(&g.node);
+        if (x->on[k][0] != '\0')
+            ed_strlcpy(nm, x->on[k], sizeof nm);
+        else if (x->oid[k] == 0)
+            ed_strlcpy(nm, "Model", sizeof nm);
+        else
+            ed_snprintf(nm, sizeof nm, "Group %d", x->oid[k]);
+        ed_sb_add(&g.mesh, "{\"name\":");
+        jstr(&g.mesh, nm);
+        ed_sb_add(&g.mesh, ",\"primitives\":[");
+        ed_sb_add(&g.node, "{\"name\":");
+        jstr(&g.node, nm);
+        ed_sb_printf(&g.node, ",\"mesh\":%d}", nmesh++);
+        /* the materials in the order the triangles use them */
+        for (i = 0; i <= x->nmc; i++)
+            seen[i] = 0;
+        for (first = 1, i = t0; i < t1; i++) {
+            c = x->tc[i];
+            if (seen[c + 1])
+                continue;
+            seen[c + 1] = 1;
+            if (!first)
+                ed_sb_add(&g.mesh, ",");
+            first = 0;
+            primitive(&g, x, k, c, ds, vf, vi);
+        }
+        ed_sb_add(&g.mesh, "]}");
+    }
+    ed_free(vf);
+    ed_free(vi);
+    ed_free(seen);
+    ed_free(g.mid);
+
+    ed_sb_printf(&js, "{\"asset\":{\"version\":\"2.0\","
+                 "\"generator\":\"EtchDown %s\"},\"scene\":0,"
+                 "\"scenes\":[{\"name\":\"Scene\"", ED_VERSION);
+    if (nmesh > 0) {
+        ed_sb_add(&js, ",\"nodes\":[0");
+        for (i = 1; i < nmesh; i++)
+            ed_sb_printf(&js, ",%d", i);
+        ed_sb_add(&js, "]");
+    }
+    ed_sb_add(&js, "}]");
+    if (nmesh > 0) {
+        ed_sb_add(&js, ",\"nodes\":[");
+        ed_sb_mem(&js, g.node.s, g.node.n);
+        ed_sb_add(&js, "],\"meshes\":[");
+        ed_sb_mem(&js, g.mesh.s, g.mesh.n);
+        ed_sb_add(&js, "],\"materials\":[");
+        ed_sb_mem(&js, g.mat.s, g.mat.n);
+        ed_sb_add(&js, "],\"accessors\":[");
+        ed_sb_mem(&js, g.acc.s, g.acc.n);
+        ed_sb_add(&js, "],\"bufferViews\":[");
+        ed_sb_mem(&js, g.view.s, g.view.n);
+        ed_sb_printf(&js, "],\"buffers\":[{\"byteLength\":%lu",
+                     (unsigned long)g.bin.n);
+        if (!glb) {
+            ed_sb_add(&js, ",\"uri\":\"data:application/octet-stream;"
+                      "base64,");
+            base64(&js, (const ed_u8 *)g.bin.s, g.bin.n);
+            ed_sb_add(&js, "\"");
+        }
+        ed_sb_add(&js, "}]");
+    }
+    ed_sb_add(&js, "}");
+    if (!glb) {
+        ed_sb_mem(b, js.s, js.n);
+        ed_sb_add(b, "\n");
+    } else {
+        /* 12 bytes of header, then the JSON chunk (blanks to a 4 byte
+           end) and the BIN chunk; little-endian */
+        while (js.n % 4 != 0)
+            ed_sb_add(&js, " ");
+        memcpy(h, "glTF", 4);
+        ed_put_u32le(h + 4, 2);
+        ed_put_u32le(h + 8, (ed_u32)(12 + 8 + js.n +
+                                     (g.bin.n > 0 ? 8 + g.bin.n : 0)));
+        ed_sb_mem(b, h, 12);
+        ed_put_u32le(h, (ed_u32)js.n);
+        memcpy(h + 4, "JSON", 4);
+        ed_sb_mem(b, h, 8);
+        ed_sb_mem(b, js.s, js.n);
+        if (g.bin.n > 0) {
+            ed_put_u32le(h, (ed_u32)g.bin.n);
+            memcpy(h + 4, "BIN", 4);    /* and its NUL */
+            ed_sb_mem(b, h, 8);
+            ed_sb_mem(b, g.bin.s, g.bin.n);
+        }
+    }
+    ed_sb_free(&js);
+    ed_sb_free(&g.bin);
+    ed_sb_free(&g.acc);
+    ed_sb_free(&g.view);
+    ed_sb_free(&g.mat);
+    ed_sb_free(&g.mesh);
+    ed_sb_free(&g.node);
 }

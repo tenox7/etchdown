@@ -15,7 +15,8 @@
 const char *const ed_menu_layout[] = {
     "file", "new", "open", "-", "save", "saveAs", "-", ">import",
     "importStl", "import3mf", "importObj", "<", ">export",
-    "exportStl", "export3mf", "exportObj", "<", "-", "quit", NULL,
+    "exportStl", "export3mf", "exportObj", "exportGltf", "<", "-", "quit",
+    NULL,
     "edit", "undo", "redo", "-", "cut", "copy", "paste", "pasteInPlace",
     "erase", "-",
     "selectAll", "selectNone",
@@ -120,7 +121,8 @@ static void c_new(void *ctx, int arg)
     ed_file_new(APP(ctx));
 }
 
-/* 0 open, 1 save, 2 save as, 3 export STL, 4 OBJ, 5 3MF */
+/* 0 open, 1 save, 2 save as, 3 export STL, 4 OBJ, 5 3MF, 6 import
+   STL, 7 print check, 8 import 3MF, 9 import OBJ, 10 export glTF */
 static void c_file(void *ctx, int what)
 {
     ed_app *a = APP(ctx);
@@ -133,6 +135,7 @@ static void c_file(void *ctx, int what)
     case 7: ed_file_print_check(a); break;
     case 8: ed_file_import(a, 2); break;
     case 9: ed_file_import(a, 1); break;
+    case 10: ed_file_export(a, 3); break;
     default: ed_file_export(a, what - 3); break;
     }
 }
@@ -694,6 +697,7 @@ static const ed_cmd table[] = {
     { "exportStl", PUSH, 3, c_file, NULL, NULL },
     { "exportObj", PUSH, 4, c_file, NULL, NULL },
     { "export3mf", PUSH, 5, c_file, NULL, NULL },
+    { "exportGltf", PUSH, 10, c_file, NULL, NULL },
     { "importStl", PUSH, 6, c_file, NULL, NULL },
     { "printCheck", PUSH, 7, c_file, NULL, NULL },
     { "import3mf", PUSH, 8, c_file, NULL, NULL },

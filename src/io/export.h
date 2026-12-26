@@ -1,6 +1,7 @@
 /*
  * export.h - the model as a mesh for other programs (ARCHITECTURE 9.2):
- * STL and 3MF for 3D printing, OBJ for Blender and game engines.
+ * STL and 3MF for 3D printing, OBJ and glTF for Blender and game
+ * engines.
  *
  * ed_xm_build flattens the groups (each placed copy is its own object,
  * in world coordinates) and cuts every face into triangles with the
@@ -28,6 +29,12 @@ typedef struct {
     int     nob, capob;
     int    *tc;             /* triangle k's material: an index in mc, or
                                -1 the default (white) */
+    int    *tf;             /* triangle k's face: an index in fn; the
+                               triangles of a face come one after another */
+    double *fn;             /* the faces' normals: 3 each, world */
+    int     nf, capf;
+    char  (*on)[ED_DEF_NAME];   /* object k's name: its component's, or
+                                   "" */
     unsigned long *mc;      /* the materials used: 0xRRGGBB, */
     char  (*mn)[ED_DEF_NAME];   /* ... and their names */
     int     nmc, capmc;
@@ -60,5 +67,13 @@ void ed_xm_obj(const ed_xmesh *x, double mm, int yup, const char *unit,
    material (or their group's) as a base material: its name and color
    go to the slicer. */
 void ed_xm_3mf(const ed_xmesh *x, ed_sbuf *b);
+
+/* glTF 2.0 for Blender and game engines: meters, Y up.  One node and
+   mesh an object (a group copy), named after its component; one
+   primitive a material, with the faces' own normals (flat).  Materials
+   are matte colors; an object that is not closed gets double-sided
+   ones.  glb: the binary .glb; else .gltf text with the data inside it
+   (base64). */
+void ed_xm_gltf(const ed_xmesh *x, int glb, ed_sbuf *b);
 
 #endif

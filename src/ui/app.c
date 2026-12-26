@@ -68,6 +68,8 @@ static String fallback[] = {
     "*exportMenu.export3mf.mnemonic: 3",
     "*exportMenu.exportObj.labelString: OBJ (Blender, games)...",
     "*exportMenu.exportObj.mnemonic: O",
+    "*exportMenu.exportGltf.labelString: glTF (Blender, game engines)...",
+    "*exportMenu.exportGltf.mnemonic: g",
     "*fileMenu.quit.labelString: Quit",
     "*fileMenu.quit.mnemonic: Q",
 
@@ -904,6 +906,7 @@ static XtResource resources[] = {
     ED_RS("titleExportStl", fs[ED_FS_T_STL], "Export STL"),
     ED_RS("titleExportObj", fs[ED_FS_T_OBJ], "Export OBJ"),
     ED_RS("titleExport3mf", fs[ED_FS_T_3MF], "Export 3MF"),
+    ED_RS("titleExportGltf", fs[ED_FS_T_GLTF], "Export glTF"),
     ED_RS("titleImportStl", fs[ED_FS_T_IMPORT], "Import STL"),
     ED_RS("titleImportObj", fs[ED_FS_T_IMPOBJ], "Import OBJ"),
     ED_RS("titleImport3mf", fs[ED_FS_T_IMP3MF], "Import 3MF"),
