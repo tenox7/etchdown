@@ -789,6 +789,8 @@ static int open_evdev(ed_ndof *n, const char *path)
 
 static int try_way(ed_ndof *n, int way, const char *path, int asked)
 {
+    ED_UNUSED(path);            /* not every way needs them */
+    ED_UNUSED(asked);
     n->way = way;
     switch (way) {
 #ifdef ED_HAVE_SPNAV

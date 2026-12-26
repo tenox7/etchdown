@@ -51,6 +51,8 @@
 #   make linuxgl    the same, with OpenGL faces (Mesa)
 #   make linuxdl    the same, OpenGL loaded at run time
 #   make darwin     macOS dev host: no X, only edtest, edfuzz, eddrive
+#   make macx11     macOS with XQuartz's X11 and Homebrew's Motif
+#   make macx11gl   the same, with OpenGL faces (XQuartz's libGL)
 #   make test       build and run the unit tests (after a platform build)
 #   make clean
 #
@@ -74,7 +76,7 @@ all:
 	@echo "                  sunos4 solaris2 solaris2gl solaris2xgl"
 	@echo "                  solaris2dl"
 	@echo "                  osf1 osf1gl osf1dl irix3"
-	@echo "                  linux linuxgl linuxdl darwin"
+	@echo "                  linux linuxgl linuxdl darwin macx11 macx11gl"
 	@echo "       make test          (after a platform build)"
 	@echo "       make clean"
 
@@ -160,6 +162,14 @@ aix3dl aix4dl:
 
 linuxgl:
 	cat config/linux.mk config/linuxgl.mk config/rules.mk > build.mk
+	$(MAKE) -f build.mk all
+
+macx11:
+	cat config/macx11.mk config/rules.mk > build.mk
+	$(MAKE) -f build.mk all
+
+macx11gl:
+	cat config/macx11.mk config/linuxgl.mk config/rules.mk > build.mk
 	$(MAKE) -f build.mk all
 
 osf1gl:
