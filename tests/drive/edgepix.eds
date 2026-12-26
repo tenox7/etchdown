@@ -1,0 +1,29 @@
+# Edges on their pixels: Wireframe, Hidden Line and Shaded put an edge
+# on the same pixels (the faces and the edges in front of them as the
+# wire lines, the marks and the pick: pixel k is the one around k).
+# Before, the CPU drew Hidden Line and Shaded half a pixel up and left.
+size 800 600
+view iso
+tool rect
+click @0,0,0
+type 120,80
+tool push
+click @60,40,0
+type 50
+extents
+tool select
+move 5,5
+style wire
+expect stroke @0,0,50 @120,0,50 #000000
+expect stroke @0,0,0 @120,0,0 #000000
+expect stroke @0,0,0 @0,80,0 #000000
+style hidden
+expect stroke @0,0,50 @120,0,50 #000000
+expect stroke @120,0,50 @120,80,50 #000000
+expect stroke @0,0,0 @120,0,0 #000000
+expect stroke @0,0,0 @0,80,0 #000000
+expect stroke @0,0,0 @0,0,50 #000000
+style shaded
+expect stroke @0,0,50 @120,0,50 #000000
+expect stroke @0,0,0 @120,0,0 #000000
+expect stroke @0,0,0 @0,80,0 #000000

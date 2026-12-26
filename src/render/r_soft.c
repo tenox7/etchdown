@@ -60,6 +60,13 @@
 #include "render/scene.h"
 #include "render/tiles.h"
 
+/* The view's center in this picture's units: half a pixel past the
+   camera's, so that pixel k is the one around the camera's k (as the
+   wire lines, the marks and the pick round): a point at x lands in
+   pixel floor(x + 0.5) for faces and edges alike. */
+#define CX(c)  ((c)->w * 0.5 + 0.5)
+#define CY(c)  ((c)->h * 0.5 + 0.5)
+
 #define PGUARD 2000.0
 #define GLYPH  4
 #define TIP_W  6                /* tooltip box: pixels per character */
@@ -776,16 +783,16 @@ static int vcalc(const soft *s, ed_v3 p, double *q)
 
     ed_cam_to_view(c, p, q);
     if (c->ortho) {
-        q[3] = c->w * 0.5 + c->scale * q[0];
-        q[4] = c->h * 0.5 - c->scale * q[1];
+        q[3] = CX(c) + c->scale * q[0];
+        q[4] = CY(c) - c->scale * q[1];
         q[5] = -q[2];
         return 1;
     }
     if (q[2] < c->near_d)
         return 0;
     q[5] = 1.0 / q[2];
-    q[3] = c->w * 0.5 + c->focal * q[0] * q[5];
-    q[4] = c->h * 0.5 - c->focal * q[1] * q[5];
+    q[3] = CX(c) + c->focal * q[0] * q[5];
+    q[4] = CY(c) - c->focal * q[1] * q[5];
     return 1;
 }
 
@@ -1183,11 +1190,11 @@ static int loop_pts(soft *s, const ed_pbatch *pb, const int *idx, int n,
         double sx, sy;
 
         if (c->ortho) {
-            sx = c->w * 0.5 + c->scale * a[3 * i];
-            sy = c->h * 0.5 - c->scale * a[3 * i + 1];
+            sx = CX(c) + c->scale * a[3 * i];
+            sy = CY(c) - c->scale * a[3 * i + 1];
         } else {
-            sx = c->w * 0.5 + c->focal * a[3 * i] / a[3 * i + 2];
-            sy = c->h * 0.5 - c->focal * a[3 * i + 1] / a[3 * i + 2];
+            sx = CX(c) + c->focal * a[3 * i] / a[3 * i + 2];
+            sy = CY(c) - c->focal * a[3 * i + 1] / a[3 * i + 2];
         }
         a[3 * i] = sx;
         a[3 * i + 1] = sy;
@@ -1262,7 +1269,7 @@ static int is_back(const soft *s, const double pl[4])
 static int screen_depth(const soft *s, const double pl[4], double abc[3])
 {
     const ed_camera *c = s->cam;
-    double cx = c->w * 0.5, cy = c->h * 0.5, f, d;
+    double cx = CX(c), cy = CY(c), f, d;
 
     if (c->ortho) {
         f = c->scale;
@@ -2626,8 +2633,8 @@ static void depth_edge(soft *s, const double *a, int fa, const double *b,
     for (i = 0; i < 3; i++)
         m[i] = a[i] + t * (b[i] - a[i]);
     w = 1.0 / m[2];
-    m[0] = c->w * 0.5 + c->focal * m[0] * w;
-    m[1] = c->h * 0.5 - c->focal * m[1] * w;
+    m[0] = CX(c) + c->focal * m[0] * w;
+    m[1] = CY(c) - c->focal * m[1] * w;
     if (fa)
         zline(s, a[3], a[4], a[5], m[0], m[1], w, pt, dash, width);
     else
@@ -2750,8 +2757,8 @@ static void tree_verts(soft *s, const int *idx, int n)
         } else {
             k = c->focal / q[2];
         }
-        q[3] = x = c->w * 0.5 + k * q[0];
-        q[4] = y = c->h * 0.5 - k * q[1];
+        q[3] = x = CX(c) + k * q[0];
+        q[4] = y = CY(c) - k * q[1];
         fl = VF_FRONT;
         if (x >= 0.0 && x <= xm && y >= 0.0 && y <= ym) {
             fl |= VF_NEAR | VF_IN;
@@ -2985,8 +2992,8 @@ static void on_screen(const ed_camera *c, const double *a, const double *b,
 
     if (!c->ortho)
         k = c->focal / (a[2] + t * (b[2] - a[2]));
-    o[0] = c->w * 0.5 + k * (a[0] + t * (b[0] - a[0]));
-    o[1] = c->h * 0.5 - k * (a[1] + t * (b[1] - a[1]));
+    o[0] = CX(c) + k * (a[0] + t * (b[0] - a[0]));
+    o[1] = CY(c) - k * (a[1] + t * (b[1] - a[1]));
 }
 
 /* The part t0 .. t1 of the line from a to b (view x y z each): the

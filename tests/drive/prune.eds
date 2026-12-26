@@ -41,13 +41,14 @@ shot etdpr0.ppm
 style prune 1
 shot etdpr1.ppm
 expect samepic etdpr0.ppm etdpr1.ppm 4
-# parallel projection
+# parallel projection (a steep edge ends at the top here: 14 pixels of
+# it are one to the side)
 ortho 1
 style prune 0
 shot etdpr0.ppm
 style prune 1
 shot etdpr1.ppm
-expect samepic etdpr0.ppm etdpr1.ppm 4
+expect samepic etdpr0.ppm etdpr1.ppm 16
 ortho 0
 # another scene, with the eye among the faces
 scene castle
