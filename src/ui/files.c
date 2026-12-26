@@ -306,6 +306,7 @@ static int choose(ed_app *a, int title, const char *ext, const char *name,
             XtFree(d);
     }
     answer = 0;
+    ed_app_panel_size(a, dlg, 1);
     XtManageChild(dlg);
     wait_answer(a);
     XtUnmanageChild(dlg);

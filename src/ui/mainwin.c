@@ -477,6 +477,11 @@ void ed_entity_info(ed_app *a)
     if (XtIsManaged(info_dlg)) {
         XtUnmanageChild(info_dlg);
     } else {
+        if (ed_app_panel_size(a, info_dlg, 0)) {
+            n = 0;              /* the text at the top of the panel */
+            XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
+            XtSetValues(info_lbl, args, n);
+        }
         XtManageChild(info_dlg);
         info_update(a);
     }

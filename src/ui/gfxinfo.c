@@ -257,5 +257,6 @@ void ed_gfx_info(ed_app *a)
         fprintf(stderr, "%s", sb.s);
     XmTextSetString(text, sb.s);
     ed_sb_free(&sb);
+    ed_app_panel_size(a, dlg, 1);
     XtManageChild(dlg);
 }

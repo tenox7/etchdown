@@ -32,7 +32,9 @@ static void usage(void)
            "                  default: what a test at the first start\n"
            "                  found fastest\n"
            "  -speedtest      test that again\n");
-    printf("  -probe          report display, visuals, extensions, input\n"
+    printf("  -bigpanels      panels open large: for a window manager\n"
+           "                  that cannot size them (ratpoison)\n"
+           "  -probe          report display, visuals, extensions, input\n"
            "  -visual <id>    viewport visual: \"default\" or an id (0x23)\n"
            "  -v              verbose: print the visual and the scene\n"
            "  -version        print the version\n"
@@ -79,6 +81,8 @@ int main(int argc, char **argv)
                 app.fps_secs = 5.0;
         } else if (strcmp(argv[i], "-mono") == 0) {
             app.mono = 1;
+        } else if (strcmp(argv[i], "-bigpanels") == 0) {
+            app.big = 1;
         } else if (strcmp(argv[i], "-pex") == 0) {
             app.pex = ED_HW_ON;
         } else if (strcmp(argv[i], "-nopex") == 0) {

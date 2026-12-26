@@ -359,6 +359,13 @@ static String fallback[] = {
     "*windowMenu.solidCheck.labelString: Solid Check",
     "*windowMenu.solidCheck.mnemonic: S",
     "*files*selectionOnly.labelString: Export only the selection",
+    /* the file box: large, and the same size in every folder */
+    "*files.width: 600",
+    "*files.height: 500",
+    "*files.resizePolicy: resize_none",
+    /* Motif 2: folder names without their path, so the file list gets
+       half of the width (Motif 1.2 has no pathMode) */
+    "*files.pathMode: path_mode_relative",
     "*solidCheck.dialogTitle: Solid Check",
     "*solidCheck*inspectList.width: 360",
     "*solidCheck*inspectText.marginWidth: 8",
@@ -968,6 +975,9 @@ static XtResource resources[] = {
        this binary and set to auto) against the CPU */
     { "speedTest", "SpeedTest", XtRBoolean, sizeof(Boolean),
       XtOffsetOf(ed_res, speed_test), XtRImmediate, (XtPointer)True },
+    /* panels open large, sized from the screen (ed_app_panel_size) */
+    { "bigPanels", "BigPanels", XtRBoolean, sizeof(Boolean),
+      XtOffsetOf(ed_res, big_panels), XtRImmediate, (XtPointer)False },
     { "autosaveMinutes", "AutosaveMinutes", XtRInt, sizeof(int),
       XtOffsetOf(ed_res, autosave_min), XtRString, "5" },
     ED_RS("fileRecover", fs[ED_FS_RECOVER],
@@ -1124,6 +1134,8 @@ int ed_app_init(ed_app *a, int *argc, char **argv)
         a->phigs = hw_mode(a->res.use_phigs);
     if (a->mono)
         a->ogl = a->pex = a->phigs = ED_HW_OFF;
+    if (a->res.big_panels)
+        a->big = 1;
     req = a->visual_req;
     if (req == NULL && (a->res.speed_test || a->speedtest))
         ed_speed_pick(a, a->speedtest);
@@ -1216,6 +1228,32 @@ void ed_app_modal_event(ed_app *a, XEvent *ev, int ndof)
         return;
     }
     XtDispatchEvent(ev);
+}
+
+/*
+ * Big panels (-bigpanels, the bigPanels resource), for a window manager
+ * that cannot move or size a window, such as ratpoison: a panel opens a
+ * third as wide as the screen (a wide one half), nearly as tall.  The
+ * root window's size is asked each time: the screen of an X server in a
+ * window (Xsdl -resizeable) follows that window.  Called before a panel
+ * is managed; 1 if it set the size.
+ */
+int ed_app_panel_size(ed_app *a, Widget dlg, int wide)
+{
+    Window root;
+    int x, y;
+    unsigned int w, h, bw, depth;
+    Arg args[3];
+
+    if (!a->big || !XGetGeometry(XtDisplay(dlg),
+                                 RootWindowOfScreen(XtScreen(dlg)), &root,
+                                 &x, &y, &w, &h, &bw, &depth))
+        return 0;
+    XtSetArg(args[0], XmNwidth, (Dimension)(w / (wide ? 2 : 3)));
+    XtSetArg(args[1], XmNheight, (Dimension)(h - h / 10));
+    XtSetArg(args[2], XmNresizePolicy, XmRESIZE_NONE);
+    XtSetValues(dlg, args, 3);
+    return 1;
 }
 
 void ed_app_close(ed_app *a)

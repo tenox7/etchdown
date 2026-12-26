@@ -399,6 +399,7 @@ void ed_inspector(ed_app *a)
         if (rep.is != NULL || rep.hs.a != NULL)
             ed_sd_free(&rep);
         note[0] = '\0';
+        ed_app_panel_size(a, dlg, 0);
         XtManageChild(dlg);
         update(a);
     }

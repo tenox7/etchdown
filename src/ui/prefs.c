@@ -332,5 +332,6 @@ void ed_prefs_show(ed_app *a)
     if (dlg == NULL)
         build(a);
     fill();
+    ed_app_panel_size(a, dlg, 1);
     XtManageChild(dlg);
 }

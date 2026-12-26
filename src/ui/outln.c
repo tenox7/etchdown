@@ -148,6 +148,7 @@ void ed_outliner(ed_app *a)
     if (XtIsManaged(dlg)) {
         XtUnmanageChild(dlg);
     } else {
+        ed_app_panel_size(a, dlg, 0);
         XtManageChild(dlg);
         update(a);
     }

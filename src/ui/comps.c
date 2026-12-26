@@ -237,6 +237,7 @@ void ed_components(ed_app *a)
         XtUnmanageChild(dlg);
     } else {
         pick = -1;
+        ed_app_panel_size(a, dlg, 0);
         XtManageChild(dlg);
         update(a, 1);
     }

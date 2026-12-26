@@ -81,6 +81,7 @@ typedef struct {
     int    show_figure;                 /* View > Banana for Scale */
     int    wire_moving;                 /* ... Wireframe While Moving */
     int    speed_test;                  /* time the 3D drivers once */
+    int    big_panels;                  /* panels sized from the screen */
     int    slide_moving;                /* ... Slide Picture to Pan, Zoom */
     int    wire_editing;                /* ... Wireframe While Editing */
     String use_pex;                     /* PEX draws faces: auto, true,
@@ -180,6 +181,7 @@ typedef struct ed_app {
     int          spin;      /* -spin */
     double       fps_secs;  /* -fps N */
     int          mono;      /* -mono */
+    int          big;       /* -bigpanels, or the bigPanels resource */
     int          pex;       /* -pex 2, -nopex 0, else -1; then
                                ED_HW_* from it and usePex */
     int          ogl;       /* -gl, -nogl: the same, and useOpenGL */
@@ -201,6 +203,7 @@ typedef struct ed_app {
 int  ed_app_init(ed_app *a, int *argc, char **argv);
 void ed_app_run(ed_app *a);
 void ed_app_modal_event(ed_app *a, XEvent *ev, int ndof);
+int  ed_app_panel_size(ed_app *a, Widget dlg, int wide);
 void ed_app_close(ed_app *a);
 void ed_app_hint(ed_app *a, const char *text);
 

@@ -586,6 +586,7 @@ void ed_materials(ed_app *a)
     } else {
         picked = 0;
         pick = 0;
+        ed_app_panel_size(a, dlg, 0);
         XtManageChild(dlg);
         update(a, 1);
         show_cur();
