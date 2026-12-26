@@ -48,7 +48,7 @@ Some later SketchUp patents are still in force. EtchDown does not use what they 
 
 ### Does it open .skp files?
 
-No. It imports and exports STL, 3MF and OBJ.
+Not directly. It imports and exports STL, 3MF and OBJ. You can use [OpenSKP](https://github.com/iamahsanmehmood/openskp) to convert SKP to STL.
 
 ### Does it work with a Spaceball or SpaceMouse?
 
@@ -73,3 +73,6 @@ Maybe. It's intended specifically for vintage Unix workstations. Your mileage ma
 
 [Banana for Scale](https://en.wikipedia.org/wiki/Fiducial_marker#%22Banana_for_scale%22).
 
+## License
+
+Apache 2.0. See [LICENSE](LICENSE).
