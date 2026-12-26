@@ -43,8 +43,7 @@ No, it's entirely new code, written from scratch. It only looks like SketchUp.
 
 ### Does the SketchUp company have a patent on this?
 
-The push/pull patent, [US 6,628,279](https://patents.google.com/patent/US6628279B1/en), expired on 2021-05-06.
-Some later SketchUp patents are still in force. EtchDown does not use what they claim.
+The push/pull patent, [US 6,628,279](https://patents.google.com/patent/US6628279B1/en), expired on 2021-05-06. Some later SketchUp patents are still in force. EtchDown does not use what they claim.
 
 ### Does it open .skp files?
 
@@ -67,7 +66,7 @@ Only what differs from the preset is saved, as `key.<action>` lines in `~/.etchd
 
 ### Will it run on modern operating systems?
 
-Maybe. It's intended specifically for vintage Unix workstations. Your mileage may vary.
+Potentially. EtchDown is specifically intended for old school Unix workstations. Uses X11 and Motif. If your OS has these - great!
 
 ### Whats up with the banana?
 
