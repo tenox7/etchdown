@@ -8,7 +8,9 @@
  * axes or parallel or perpendicular to a reference edge, From Point
  * (axis lines through remembered points), on face, and else the drawing
  * plane.  Locks (an axis from the arrow keys, or the current direction
- * held with Shift) constrain the point to a line.
+ * held with Shift) constrain the point to a line.  Where a section
+ * plane cuts the model: the ends of the cut's lines (Section Point), on
+ * a cut line, and on a cap.
  *
  * Inference memory (UX_SPEC 6.5): the caller calls ed_inf_remember()
  * when the pointer has rested about 400 ms; the point or edge found
@@ -27,7 +29,8 @@ enum {
     ED_INF_FREE, ED_INF_ENDPOINT, ED_INF_MIDPOINT, ED_INF_ONEDGE,
     ED_INF_ONFACE, ED_INF_RED, ED_INF_GREEN, ED_INF_BLUE, ED_INF_ORIGIN,
     ED_INF_LINE, ED_INF_CENTER, ED_INF_FROMPT, ED_INF_PARALLEL,
-    ED_INF_PERP, ED_INF_GPOINT, ED_INF_ONGUIDE, ED_INF_ISECT, ED_INF_COUNT
+    ED_INF_PERP, ED_INF_GPOINT, ED_INF_ONGUIDE, ED_INF_ISECT,
+    ED_INF_SECTPT, ED_INF_ONSECT, ED_INF_ONCAP, ED_INF_COUNT
 };
 
 #define ED_INF_REFS   4         /* the memory ring */
@@ -78,6 +81,16 @@ typedef struct {
     const ed_eset *rset;
     int        lastk;       /* the last point or edge found: 0 none */
     ed_v3      lastp, lastq;
+    /* the section cut, in the world, as drawn (the caller sets it from
+       the drawing's snapshot; ncs 0: none): the cut's lines, pairs of
+       cv indices in cs; its caps, nk of them, cap i of knl[i] loops of
+       klen points (cv indices in kidx); the plane cpl.  tow: the set's
+       space to the world, tos: back (NULL: the same space). */
+    const ed_v3 *cv;
+    const int  *cs, *kidx, *klen, *knl;
+    int         ncs, nk;
+    ed_plane    cpl;
+    const ed_m4 *tow, *tos;
 } ed_icache;
 
 void ed_inf_init(ed_icache *ic);

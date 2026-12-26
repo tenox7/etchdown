@@ -165,7 +165,8 @@ static void event(ed_tctx *c, const ed_tev *e)
             a = b = cur.p;
             mode = MEASURE;
             if (c->ic->lastk == 2 && (cur.type == ED_INF_ONEDGE ||
-                                      cur.type == ED_INF_ONGUIDE)) {
+                                      cur.type == ED_INF_ONGUIDE ||
+                                      cur.type == ED_INF_ONSECT)) {
                 gd = ed_v3_norm(ed_v3_sub(c->ic->lastq, c->ic->lastp));
                 if (ed_v3_len(gd) > 0.0 && !(e->mods & ED_TM_CTRL))
                     mode = GLINE;

@@ -196,7 +196,8 @@ static void track(ed_tctx *c)
     if (pt.type == ED_INF_ENDPOINT || pt.type == ED_INF_MIDPOINT ||
         pt.type == ED_INF_ONEDGE || pt.type == ED_INF_ORIGIN ||
         pt.type == ED_INF_CENTER || pt.type == ED_INF_GPOINT ||
-        pt.type == ED_INF_ONGUIDE || pt.type == ED_INF_ISECT) {
+        pt.type == ED_INF_ONGUIDE || pt.type == ED_INF_ISECT ||
+        pt.type == ED_INF_SECTPT || pt.type == ED_INF_ONSECT) {
         dist = ed_v3_dot(ed_v3_sub(pt.p, p0), n);
         /* a point in the face's own plane (its own edges, as the
            pointer leaves it) is no snap: the push would be none */

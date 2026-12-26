@@ -14,6 +14,7 @@
 #include "render/wmesh.h"
 #include "render/scene.h"
 #include "geom/section.h"
+#include "infer/infer.h"
 
 typedef struct {
     ed_wmesh  mesh;
@@ -82,6 +83,11 @@ typedef struct {
     int       cut;
     ed_plane  cpl;
     int      *cs, ncs, capcs;
+    /* the caps again, for the inference (mesh vertices): klen loops
+       of kidx, knl loops a cap */
+    int      *kidx, nkidx, capkidx;
+    int      *klen, nklen, capklen;
+    int      *knl, nknl, capknl;
     ed_v3    *sv;
     int       nsv, capsv;
     int      *sl[3], nsl[3], capsl[3];
@@ -126,5 +132,10 @@ void ed_ms_attach(ed_msnap *ms, ed_scene *scn, int show_hidden);
    Returns how many. */
 int  ed_ms_marks(const ed_msnap *ms, const ed_camera *c, ed_oitem *ov,
                  int max);
+/* The section cut as drawn (its lines and caps), for the inference
+   engine: into ic, which keeps pointers into ms until its next build.
+   ms NULL, or not cut: no cut. */
+void ed_ms_cut_infer(const ed_msnap *ms, const ed_model *m,
+                     ed_icache *ic);
 
 #endif

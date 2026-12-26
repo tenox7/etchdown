@@ -63,6 +63,9 @@ void ed_ms_free(ed_msnap *ms)
     ed_free(ms->dml[1]);
     ed_free(ms->dml[2]);
     ed_free(ms->cs);
+    ed_free(ms->kidx);
+    ed_free(ms->klen);
+    ed_free(ms->knl);
     ed_free(ms->sv);
     ed_free(ms->sl[0]);
     ed_free(ms->sl[1]);
@@ -861,11 +864,17 @@ static int *faces_of(ed_msnap *ms, ed_model *m, ed_eset *s, const ed_m4 *M,
         fpl[2] = ms->cpl.n.z;
         fpl[3] = -ms->cpl.d;
         for (p = 0, at = 0, la = 0; p < ms->cap.np; p++) {
+            ipush(&ms->knl, &ms->nknl, &ms->capknl, ms->cap.nloop[p]);
             for (j = 0; j < ms->cap.nloop[p]; j++, la++) {
                 ipush(&ms->alen, &ms->nalen, &ms->capalen,
                       ms->cap.llen[la]);
-                for (t = 0; t < ms->cap.llen[la]; t++, at++)
+                ipush(&ms->klen, &ms->nklen, &ms->capklen,
+                      ms->cap.llen[la]);
+                for (t = 0; t < ms->cap.llen[la]; t++, at++) {
                     apush(ms, ms->cap.idx[at], NULL);
+                    ipush(&ms->kidx, &ms->nkidx, &ms->capkidx,
+                          ms->cap.idx[at]);
+                }
             }
             face_rec(ms, ms->cap.nloop[p], SECT_RGB, SECT_RGB,
                      st == OUTSIDE ? ED_FC_FADED : ED_FC_NORMAL, fpl);
@@ -1172,6 +1181,7 @@ void ed_ms_build(ed_msnap *ms, ed_model *m, int show_hidden, ed_h hface)
     ms->hface = hface;
     ms->cut = !ms->nocut && ed_md_sect_plane(m, &ms->cpl);
     ms->ncs = ms->nsv = ms->nsl[0] = ms->nsl[1] = ms->nsl[2] = 0;
+    ms->nkidx = ms->nklen = ms->nknl = 0;
     ms->nsel = ms->nhid = ms->ndim = ms->npidx = ms->nplen = ms->npnl = 0;
     ms->npe = ms->npo[0] = ms->npo[1] = ms->npo[2] = 0;
     ms->naidx = ms->nalen = ms->nanl = 0;
@@ -1676,4 +1686,27 @@ void ed_ms_attach(ed_msnap *ms, ed_scene *scn, int show_hidden)
     if (show_hidden)
         scn->xb[k++] = &ms->hidb;
     scn->nxb = k;
+}
+
+void ed_ms_cut_infer(const ed_msnap *ms, const ed_model *m,
+                     ed_icache *ic)
+{
+    ic->cv = NULL;
+    ic->cs = ic->kidx = ic->klen = ic->knl = NULL;
+    ic->ncs = ic->nk = 0;
+    ic->tow = ic->tos = NULL;
+    if (ms == NULL || !ms->cut)
+        return;
+    ic->cv = ms->mesh.v;
+    ic->cs = ms->cs;
+    ic->ncs = ms->ncs;
+    ic->kidx = ms->kidx;
+    ic->klen = ms->klen;
+    ic->knl = ms->knl;
+    ic->nk = ms->nknl;
+    ic->cpl = ms->cpl;
+    if (m->npath > 0) {
+        ic->tow = &m->axf;
+        ic->tos = &m->iaxf;
+    }
 }

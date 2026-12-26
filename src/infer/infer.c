@@ -589,19 +589,86 @@ static int axis_cross(const ed_camera *cam, ed_v3 anchor, ed_v3 ea,
 /* Does a face hide point p?  The ray from the eye to p meets a face of
    s, or of a group in it, before p.  A face that p lies on does not
    hide it.  A point that the section plane cuts away is hidden too. */
+/* ---- the section cut ------------------------------------------------ */
+
+/* point i of the cut, in the set's space */
+static ed_v3 cut_pt(const ed_icache *ic, int i)
+{
+    ed_v3 p;
+
+    p = ic->cv[i];
+    if (ic->tos != NULL)
+        p = ed_m4_point(ic->tos, p);
+    return p;
+}
+
+/* Where the ray o + t r (the set's space) meets a cap of the cut: 1 and
+   its t, else 0.  Even-odd over each cap's loops, in the plane. */
+static int cap_hit(const ed_icache *ic, const ed_camera *cam, ed_v3 o,
+                   ed_v3 r, double *tp)
+{
+    ed_v3 ow = o, rw = r, n = ic->cpl.n, u, v, p, a, b;
+    double t, pu, pv, au, av, bu, bv;
+    int c, l, j, k = 0, at = 0, in, len;
+
+    if (ic->nk <= 0 || ic->cv == NULL)
+        return 0;
+    if (ic->tow != NULL) {
+        ow = ed_m4_point(ic->tow, o);
+        rw = ed_m4_dir(ic->tow, r);
+    }
+    if (!ed_plane_ray(&ic->cpl, ow, rw, &t) || (t <= 0.0 && !cam->ortho))
+        return 0;
+    p = ed_v3_add(ow, ed_v3_scale(rw, t));
+    u = fabs(n.x) < 0.9 ? ed_v3_make(1.0, 0.0, 0.0)
+                        : ed_v3_make(0.0, 1.0, 0.0);
+    u = ed_v3_norm(ed_v3_cross(n, u));
+    v = ed_v3_cross(n, u);
+    pu = ed_v3_dot(p, u);
+    pv = ed_v3_dot(p, v);
+    for (c = 0; c < ic->nk; c++) {
+        in = 0;
+        for (l = 0; l < ic->knl[c]; l++, k++) {
+            len = ic->klen[k];
+            for (j = 0; j < len; j++) {
+                a = ic->cv[ic->kidx[at + j]];
+                b = ic->cv[ic->kidx[at + (j + 1) % len]];
+                au = ed_v3_dot(a, u);
+                av = ed_v3_dot(a, v);
+                bu = ed_v3_dot(b, u);
+                bv = ed_v3_dot(b, v);
+                if ((av > pv) != (bv > pv) &&
+                    pu < au + (pv - av) * (bu - au) / (bv - av))
+                    in = !in;
+            }
+            at += len;
+        }
+        if (in) {
+            *tp = t;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int covered(const ed_icache *ic, ed_eset *s, const ed_camera *cam,
                    ed_v3 p)
 {
     ed_v3 o, r, q;
-    double x, y, t;
+    double x, y, t, tc;
 
     if (ed_pick_cut_away(p))    /* the section plane cuts it away */
         return 1;
-    if (!ic->faces || !ed_cam_project(cam, p, &x, &y) ||
-        !ed_pick_surface(cam, s, ic->sets, ic->nsets, x, y, &q))
+    if (!ic->faces || !ed_cam_project(cam, p, &x, &y))
         return 0;
     ed_cam_ray(cam, x, y, &o, &r);
     t = ed_v3_dot(ed_v3_sub(p, o), r);
+    /* a cap hides what is behind it, as a face does */
+    if (cap_hit(ic, cam, o, r, &tc) &&
+        tc * ed_v3_dot(r, r) < t - COVER * (1.0 + fabs(t)))
+        return 1;
+    if (!ed_pick_surface(cam, s, ic->sets, ic->nsets, x, y, &q))
+        return 0;
     return ed_v3_dot(ed_v3_sub(q, o), r) < t - COVER * (1.0 + fabs(t));
 }
 
@@ -661,6 +728,20 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
         best = ED_INF_ENDPOINT;
         best_p = ib.pe;
         grp = 1;
+    }
+    /* the ends of the section cut's lines */
+    if (best == ED_INF_FREE && ic->ncs > 0) {
+        bd = ap;
+        for (i = 0; i < ic->ncs; i++) {
+            p = cut_pt(ic, ic->cs[i]);
+            if (ed_cam_project(cam, p, &x0, &y0) &&
+                (dd = hypot(x0 - sx, y0 - sy)) <= bd &&
+                !covered(ic, s, cam, p)) {
+                bd = dd;
+                best = ED_INF_SECTPT;
+                best_p = p;
+            }
+        }
     }
     if (best == ED_INF_FREE && gb.dp <= ap) {
         best = ED_INF_GPOINT;
@@ -757,6 +838,24 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
         eb = ib.gb;
         grp = 1;
     }
+    if (best == ED_INF_FREE && ic->ncs > 1) {
+        bd = ap;
+        for (i = 0; i + 1 < ic->ncs; i += 2) {
+            d = cut_pt(ic, ic->cs[i]);
+            R = cut_pt(ic, ic->cs[i + 1]);
+            if (!ed_cam_segment(cam, d, R, seg))
+                continue;
+            dd = sdist(seg[0], seg[1], seg[2], seg[3], sx, sy);
+            p = ray_seg(o, r, d, R);
+            if (dd <= bd && !covered(ic, s, cam, p)) {
+                bd = dd;
+                best = ED_INF_ONSECT;
+                best_p = p;
+                ea = d;
+                eb = R;
+            }
+        }
+    }
     if (best == ED_INF_FREE && gb.dl <= ap) {
         best = ED_INF_ONGUIDE;
         best_p = gb.pl;
@@ -767,9 +866,10 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
     /* on an edge or a guide where an axis from the anchor crosses it:
        there, and on that axis */
     if (anchor != NULL && (lock == NULL || !lock->on) &&
-        (best == ED_INF_ONEDGE || best == ED_INF_ONGUIDE)) {
+        (best == ED_INF_ONEDGE || best == ED_INF_ONGUIDE ||
+         best == ED_INF_ONSECT)) {
         p = best_p;
-        ax = axis_cross(cam, *anchor, ea, eb, best == ED_INF_ONEDGE, sx, sy,
+        ax = axis_cross(cam, *anchor, ea, eb, best != ED_INF_ONGUIDE, sx, sy,
                         ap, 10.0 * s->tol, &p);
         if (ax >= 0)
             best_p = p;
@@ -777,7 +877,8 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
 
     /* what the pointer is on, for inference memory */
     ic->lastk = best == ED_INF_FREE ? 0 :
-                best == ED_INF_ONEDGE || best == ED_INF_ONGUIDE ? 2 : 1;
+                best == ED_INF_ONEDGE || best == ED_INF_ONGUIDE ||
+                best == ED_INF_ONSECT ? 2 : 1;
     ic->lastp = ic->lastk == 2 ? ea : best_p;
     ic->lastq = eb;
 
@@ -837,7 +938,8 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
             d = axis_dir(lock->axis);
         else
             d = lock->dir;
-        if ((best == ED_INF_ONEDGE || best == ED_INF_ONGUIDE) &&
+        if ((best == ED_INF_ONEDGE || best == ED_INF_ONGUIDE ||
+             best == ED_INF_ONSECT) &&
             nl_add(&nl1, 0, ea, eb, best == ED_INF_ONGUIDE, 0) &&
             line_line(*anchor, d, nl1.a, nl1.d, &p, &R) &&
             nl_on(&nl1, R, 10.0 * s->tol))
@@ -897,8 +999,17 @@ void ed_infer(ed_icache *ic, ed_eset *s, const ed_camera *cam, double sx,
     if (from_point(ic, cam, o, r, sx, sy, ap, NULL, out))
         return;
 
-    /* 6. on a face */
-    if (ed_pick_face(cam, s, sx, sy, &h)) {
+    /* 6. on a cap of the section cut, unless a face is in front of
+       it; on a face */
+    k = ed_pick_face(cam, s, sx, sy, &h);
+    if (ic->faces && cap_hit(ic, cam, o, r, &t) &&
+        (!k || ed_v3_dot(ed_v3_sub(h.p, o), r) >
+               t * ed_v3_dot(r, r) * (1.0 - COVER))) {
+        out->type = ED_INF_ONCAP;
+        out->p = ed_v3_add(o, ed_v3_scale(r, t));
+        return;
+    }
+    if (k) {
         out->type = ED_INF_ONFACE;
         out->p = h.p;
         out->ent = h.h;
@@ -973,13 +1084,15 @@ int ed_inf_overlay(const ed_inf *f, const ed_camera *cam,
     static const int glyph[ED_INF_COUNT] = {
         -1, ED_GL_CIRCLE, ED_GL_CIRCLE, ED_GL_SQUARE, ED_GL_DIAMOND,
         -1, -1, -1, ED_GL_CIRCLE, -1, ED_GL_CIRCLE, -1, -1, -1,
-        ED_GL_CROSS, ED_GL_SQUARE, ED_GL_CROSS
+        ED_GL_CROSS, ED_GL_SQUARE, ED_GL_CROSS, ED_GL_CIRCLE, ED_GL_SQUARE,
+        ED_GL_DIAMOND
     };
     static const int color[ED_INF_COUNT] = {
         ED_COL_EDGE, ED_COL_GREEN, ED_COL_CYAN, ED_COL_RED, ED_COL_BLUE,
         ED_COL_RED, ED_COL_GREEN, ED_COL_BLUE, ED_COL_YELLOW, ED_COL_MAGENTA,
         ED_COL_GREEN, ED_COL_EDGE, ED_COL_MAGENTA, ED_COL_MAGENTA,
-        ED_COL_EDGE, ED_COL_EDGE, ED_COL_RED
+        ED_COL_EDGE, ED_COL_EDGE, ED_COL_RED, ED_COL_RED, ED_COL_RED,
+        ED_COL_BLUE
     };
     double x, y;
     int n = 0, i, lc;

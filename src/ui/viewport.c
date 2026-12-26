@@ -701,6 +701,8 @@ static void moved(ed_viewport *vp)
 
 static void tool_ctx(ed_viewport *vp)
 {
+    ed_plane pl;
+
     ed_tl_setup(&vp->tc, &vp->cam, &vp->lcam, vp->w, vp->h);
     vp->tc.hidden = vp->app->show_hidden;
     vp->tc.nocut = vp->app->no_cuts;
@@ -708,6 +710,11 @@ static void tool_ctx(ed_viewport *vp)
     /* what a face hides is no snap point, where faces hide things */
     vp->tc.ic->faces = vp->app->face_style != ED_STYLE_WIRE &&
                        !vp->app->xray && !vp->app->backedges;
+    /* the section cut's lines and caps are snap points too: as the
+       model is now */
+    if (vp->dirty && (vp->ms.cut || ed_md_sect_plane(&vp->app->model, &pl)))
+        snapshot(vp);
+    ed_ms_cut_infer(&vp->ms, &vp->app->model, vp->tc.ic);
     vp->tc.clip = vp->app->placing ? &vp->app->place : &vp->app->clip;
 }
 

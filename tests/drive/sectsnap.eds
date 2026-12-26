@@ -1,0 +1,118 @@
+# Snaps on the section cut: the ends of the cut's lines (Section Point),
+# on a cut line (On Section Cut), on a cap (On Section).  The Tape
+# Measure takes a cut line as an edge: a wall's thickness.  Hidden
+# behind a cap: no snap.  View > Section Cuts off: none of them.
+size 800 600
+view iso
+# a box 120 x 80 x 50 with a pocket: walls 20 thick, the floor 10
+tool rect
+click @0,0,0
+type 120,80
+tool push
+click @60,40,0
+type 50
+tool offset
+click @10,40,50
+move @15,40,50
+type 20
+tool push
+click @60,40,50
+type -40
+expect counts 16 24 11
+expect vertex 20,20,10
+# a plane on the front face, 40 mm in: the front half is cut away
+tool section
+click @60,0,25
+type 40
+expect sects 1 1
+expect valid
+style shaded
+tool tape
+# the outer corner of the cut, at the top: an end of two cut lines
+move @0,40,50
+expect tip Section Point
+# on the inner face's cut line (the pocket's left wall)
+move @20,40,30
+expect tip On Section Cut
+# on the cap, in the left wall
+move @10,40,30
+expect tip On Section
+# the front face's corner is cut away: no snap there
+move @0,0,50
+expect notip Endpoint
+# the wall's thickness: from the outer cut line to the inner one
+click @0,40,30
+move @20,40,30
+expect tip On Section Cut
+click @20,40,30
+expect vcb 20.0mm
+esc
+# the floor: from the pocket's floor line down to the bottom
+click @60,40,10
+click @60,40,0
+expect vcb 10.0mm
+esc
+# no cut shown: no snap on the cut
+style cuts 0
+move @10,40,30
+expect notip On Section
+expect notip On Section Cut
+style cuts 1
+move @10,40,30
+expect tip On Section
+# Wireframe: no caps; the cut's lines and ends stay (where no edge
+# behind is nearer: Wireframe hides nothing)
+style wire
+move @10,40,30
+expect notip On Section
+move @0,40,20
+expect tip On Section Cut
+move @0,40,50
+expect tip Section Point
+expect valid
+# inside a group moved 200 along red, the plane outside it: the tools
+# work in the group's own space, the cut is in the world
+new
+style shaded
+tool rect
+click @0,0,0
+type 120,80
+tool push
+click @60,40,0
+type 50
+tool offset
+click @10,40,50
+move @15,40,50
+type 20
+tool push
+click @60,40,50
+type -40
+select all
+group
+expect groups 1
+tool move
+click @0,0,0
+move @20,0,0
+type 200
+expect box 200,0,0 320,80,50
+tool section
+click @260,0,25
+type 40
+expect sects 1 1
+tool select
+click @210,75,50
+enter
+expect counts 16 24 11
+tool tape
+move @200,40,50
+expect tip Section Point
+click @200,40,30
+move @220,40,30
+expect tip On Section Cut
+click @220,40,30
+expect vcb 20.0mm
+esc
+move @210,40,30
+expect tip On Section
+leave
+expect valid

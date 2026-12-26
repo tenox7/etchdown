@@ -156,7 +156,8 @@ static const char *const tip_words[] = {
     "", "Endpoint", "Midpoint", "On Edge", "On Face", "On Red Axis",
     "On Green Axis", "On Blue Axis", "Origin", "On Line", "Center",
     "From Point", "Parallel to Edge", "Perpendicular to Edge",
-    "Guide Point", "On Line", "Intersection", NULL
+    "Guide Point", "On Line", "Intersection", "Section Point",
+    "On Section Cut", "On Section", NULL
 };
 static const char *const stips[ED_ST_COUNT] = {
     "Square", "Golden Section", "Half Circle", "Tangent to Edge"
@@ -231,9 +232,20 @@ static void setup(void)
 
 static void ctx(void)
 {
+    ed_plane pl;
+
     ed_tl_setup(&C, &CAM, &LCAM, W, H);
     C.hidden = HIDDEN;
     IC.faces = STYLE != ED_STYLE_WIRE && !XRAY && !BACKE;
+    /* the section cut's lines and caps for the inference, as the
+       viewport gives them */
+    if (!C.nocut && ed_md_sect_plane(&M, &pl)) {
+        MS.nocut = 0;
+        ed_ms_build(&MS, &M, HIDDEN, C.hface);
+        ed_ms_cut_infer(&MS, &M, &IC);
+    } else {
+        ed_ms_cut_infer(NULL, &M, &IC);
+    }
 }
 
 /* ---- output -------------------------------------------------------- */
