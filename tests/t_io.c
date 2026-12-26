@@ -668,6 +668,18 @@ static int b64v(int c)
     return p != NULL ? (int)(p - a) : -1;
 }
 
+/* in the JSON of t_gltf's model, so many times each.  Not in ED_CHECK
+   itself: OSF/1 3.2's cc cannot make a string of an argument with more
+   than one \" in it. */
+static const char *const gltf_keys[] = {
+    "\"version\":\"2.0\"", "\"mesh\":",
+    "\"name\":\"Model\"",           /* the node and the mesh */
+    "\"name\":\"Group 3\"", "\"doubleSided\":true",
+    "\"name\":\"Default\"", "\"POSITION\"", "\"uri\"",
+    "\"max\":[0.05999999865889549,0.009999999776482582,0]", NULL
+};
+static const int gltf_count[] = { 1, 4, 2, 2, 1, 2, 4, 0, 1 };
+
 static void t_gltf(void)
 {
     ed_model m;
@@ -702,16 +714,11 @@ static void t_gltf(void)
     ED_CHECK(memcmp(p + 24 + jl, "BIN", 4) == 0 && bl % 4 == 0 &&
              28 + jl + bl == b.n);
     j = (const char *)p + 20;
-    ED_CHECK(count_of(j, jl, "\"version\":\"2.0\"") == 1);
-    ED_CHECK(count_of(j, jl, "\"mesh\":") == 4);
-    ED_CHECK(count_of(j, jl, "\"name\":\"Model\"") == 2);   /* node, mesh */
-    ED_CHECK(count_of(j, jl, "\"name\":\"Group 3\"") == 2);
-    ED_CHECK(count_of(j, jl, "\"doubleSided\":true") == 1);
-    ED_CHECK(count_of(j, jl, "\"name\":\"Default\"") == 2);
-    ED_CHECK(count_of(j, jl, "\"POSITION\"") == 4);
-    ED_CHECK(count_of(j, jl, "\"uri\"") == 0);
-    ED_CHECK(count_of(j, jl, "\"max\":[0.05999999865889549,"
-                      "0.009999999776482582,0]") == 1);
+    for (i = 0; gltf_keys[i] != NULL; i++) {
+        ED_CHECK(count_of(j, jl, gltf_keys[i]) == gltf_count[i]);
+        if (count_of(j, jl, gltf_keys[i]) != gltf_count[i])
+            printf("  glTF JSON: %s\n", gltf_keys[i]);
+    }
     /* the mirrored box (x 240..300 mm): its points at y 0.01 (the top)
        have the normal (0 1 0); positions and normals are in pairs of
        views, 24 vertices each */
