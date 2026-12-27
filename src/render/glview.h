@@ -150,6 +150,15 @@ int ed_gv_edge_out(const ed_gvframe *f, const ed_lbatch *lb, int e);
    and the n corners idx[] of v[] is drawn, for ed_gv_pushed(). */
 double ed_gv_push(const ed_gvframe *f, const double pl[4], const ed_v3 *v,
                   const int *idx, int n);
+/* The same, by slope pixels of the face's depth in place of
+   ED_GV_SLOPE: for the GLs without a polygon offset (IRIS GL, OpenGL
+   1.0), which draw lines as they draw faces, ED_GV_GSLOPE.  With it
+   their pictures (Mesa's) were nearest to those of a polygon offset;
+   with 1.5 or 2 edges under a roof showed through it in parallel
+   views. */
+#define ED_GV_GSLOPE 1.0
+double ed_gv_push_by(const ed_gvframe *f, double slope, const double pl[4],
+                     const ed_v3 *v, const int *idx, int n);
 /* Point p of such a face, where it is drawn. */
 ed_v3 ed_gv_pushed(const ed_gvframe *f, double push, ed_v3 p);
 /* The same for the n points idx[] of v[], as x, y, z in floats, each

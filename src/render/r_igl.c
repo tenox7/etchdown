@@ -12,6 +12,10 @@
  * draws in it), and end() shows it.  IRIS GL has no polygon offset, so
  * the faces get the far part of the depth range and the lines and dots
  * the near part (lsetdepth): an edge is a little nearer than its faces.
+ * That constant part is too little from close in, where an edge in a
+ * corner loses to the face that comes nearer from it: so each face is
+ * also drawn behind its place by its slope, as PEX's (glview.h, "a
+ * frame of PEX or PHIGS"), and its object is for one view only.
  * It has no tessellator: a face with holes or not convex is cut into
  * triangles (ed_g_tri).
  *
@@ -105,6 +109,10 @@ void ed_og_prefer(int iris)
 #define ZPART  4096             /* depth kept between lines and faces:
                                    this part of the depth range */
 #define MAXV   255              /* corners of one polygon, at most */
+/* how far back a face is drawn (ed_gv_push_by) */
+#define PUSH(g, pb, pl, k0, off0) \
+    ed_gv_push_by(&(g)->fr, ED_GV_GSLOPE, pl, (pb)->v, (pb)->idx + (off0), \
+                  (pb)->llen[k0])
 
 enum { IDLE, BEGUN, DRAWING };
 enum { PAT_DOTS = 1, PAT_CHECK = 2 };          /* defpattern() */
@@ -122,6 +130,12 @@ struct ed_ogl {
     int              state;
     int              nfaces;    /* faces() calls this frame */
     int              among;     /* the eye is inside a solid: no culling */
+    ed_gvframe       fr;        /* the depths, from what shows */
+    double           push;      /* points() moves the corners this far
+                                   back (PUSH) */
+    double           view[32];  /* this frame's projection and view */
+    double           fview[32]; /* ... L_FACES's */
+    double           sview[32]; /* ... fseen's */
     int              soft;
     int              w, h;      /* the GL viewport */
     long             zmin, zmax, zoff;
@@ -686,7 +700,7 @@ void ed_og_info(ed_ogl *g, ed_sbuf *b)
     ed_sb_printf(b, ROW "%s\n", "Objects (Display Lists)",
                  g->uselist > 0 && g->obj[0] != 0 ? "Yes" : "No");
     ed_sb_printf(b, ROW "%s\n", "Lines over Faces",
-                 "two depth ranges");
+                 "two depth ranges, faces moved back");
 }
 
 int ed_og_soft(const ed_ogl *g)
@@ -727,6 +741,7 @@ void ed_og_close(ed_ogl *g)
 #ifndef IBM_GL
     GLXunlink(g->dpy, g->win);  /* (IBM's goes with the X window) */
 #endif
+    ed_gv_frame_free(&g->fr);
     ed_free(g->pt);
     ed_free(g->pc);
     ed_free(g->tri);
@@ -743,14 +758,15 @@ static unsigned long abgr(unsigned long rgb)
 }
 
 /* Start the 3D part, with a depth range that fits the first faces (pb,
-   or NULL for none). */
+   or NULL for none): from what shows of them only (ed_gv_frame(), as
+   r_ogl.c). */
 static void start(ed_ogl *g, const ed_pbatch *pb)
 {
     double nz, fz, p[16], v[16];
     Matrix m;
     int i;
 
-    g->among = ed_gv_range(g->cam, pb, &nz, &fz);
+    g->among = ed_gv_frame(&g->fr, g->cam, pb, &nz, &fz);
     /* the view in MVIEWING: lighting is done in the eye's space */
     ed_gv_split(g->cam, nz, fz, p, v);
     p[1] = -p[1];               /* y up again: the frame is shown */
@@ -767,6 +783,8 @@ static void start(ed_ogl *g, const ed_pbatch *pb)
         m[i / 4][i % 4] = (float)v[i];
     loadmatrix((void *)m);
     zbuffer(TRUE);
+    memcpy(g->view, p, sizeof p);
+    memcpy(g->view + 16, v, sizeof v);
     g->state = DRAWING;
 }
 
@@ -832,8 +850,12 @@ static int points(ed_ogl *g, const ed_pbatch *pb, int k0, int nl,
                                            sizeof *g->pc);
         g->tri = (int *)ed_malloc((size_t)g->cappt * 3 * sizeof *g->tri);
     }
-    for (i = 0; i < nidx; i++)
+    for (i = 0; i < nidx; i++) {
+        /* (IRIX 5's cc takes no struct in ?:) */
         g->pt[i] = pb->v[pb->idx[off0 + i]];
+        if (g->push != 0.0)
+            g->pt[i] = ed_gv_pushed(&g->fr, g->push, g->pt[i]);
+    }
     return nidx;
 }
 
@@ -968,6 +990,7 @@ static void build_faces(ed_ogl *g, const ed_pbatch *pb, unsigned long sky)
             continue;
         mr = pb->mrgb != NULL ? pb->mrgb + 2 * p : NULL;
         smooth = lit && (cls & ED_FC_SMOOTH) && pb->vn != NULL;
+        g->push = PUSH(g, pb, pl, k0, off0);
         nidx = points(g, pb, k0, nl, off0);
         convex = nl == 1 && nidx <= MAXV &&
                  ed_gv_convex(pb->v, pb->idx + off0, nidx, wp);
@@ -1021,6 +1044,7 @@ static void build_faces(ed_ogl *g, const ed_pbatch *pb, unsigned long sky)
             }
         }
     }
+    g->push = 0.0;
     if (lit)
         material(0);
     closeobj();
@@ -1046,16 +1070,21 @@ static int list_faces(ed_ogl *g, const ed_pbatch *pb)
     if (g->obj[L_FACES] == 0 || pb->key == 0 || g->among)
         return 0;
     if (pb->key != g->fkey || g->style != g->fstyle || sky != g->fsky ||
-        flipped(g) != g->flip) {
+        flipped(g) != g->flip ||
+        memcmp(g->fview, g->view, sizeof g->view) != 0) {
         g->fkey = 0;
-        if (pb->key != g->fseen && g->uselist < 2) {
+        if ((pb->key != g->fseen ||
+             memcmp(g->sview, g->view, sizeof g->view) != 0) &&
+            g->uselist < 2) {
             g->fseen = pb->key;
+            memcpy(g->sview, g->view, sizeof g->view);
             return 0;
         }
         build_faces(g, pb, sky);
         g->fkey = pb->key;
         g->fstyle = g->style;
         g->fsky = sky;
+        memcpy(g->fview, g->view, sizeof g->view);
     }
     /* (ed_gv_ccw() is for y turned over: here the other way) */
 #ifdef IBM_GL
@@ -1144,8 +1173,10 @@ void ed_og_faces(ed_ogl *g, const ed_pbatch *pb)
                   g->style == ED_STYLE_MONO);
         if (!smooth)
             cpack(abgr(ed_sw_face_rgb(pl, back, cls, g->style, mr)));
+        g->push = PUSH(g, pb, pl, k0, off0);
         send_poly(g, pb, p, k0, off0, wp, smooth, mr, back, cls);
     }
+    g->push = 0.0;
 }
 
 /* Selected faces: dots in their color, on the faces. */

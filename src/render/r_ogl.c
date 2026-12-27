@@ -202,6 +202,27 @@ void ed_og_prefer(int iris)
 #define FACES_BACK()  glDepthRange(ZPART, 1.0)
 #define FACES_DONE()  glDepthRange(0.0, 1.0 - ZPART)
 #endif
+/* A constant part of the depth is too little from close in, where an
+   edge in a corner loses to the face that comes nearer from it.  So
+   without a polygon offset each face is also drawn behind its place
+   by its slope, as PEX's (glview.h, "a frame of PEX or PHIGS"); its
+   display list is then for one view only. */
+#ifdef HAVE_OFFSET
+#define PUSH(g, pb, pl, k0, off0)  0.0
+#else
+#define PUSH(g, pb, pl, k0, off0) \
+    ed_gv_push_by(&(g)->fr, ED_GV_GSLOPE, pl, (pb)->v, (pb)->idx + (off0), \
+                  (pb)->llen[k0])
+#endif
+/* 1: the list made for view v (of the frame's projection and view)
+   serves this frame */
+#ifdef HAVE_OFFSET
+#define SAME_VIEW(g, v)  1
+#define KEEP_VIEW(g, v)
+#else
+#define SAME_VIEW(g, v)  (memcmp(v, (g)->view, sizeof (g)->view) == 0)
+#define KEEP_VIEW(g, v)  memcpy(v, (g)->view, sizeof (g)->view)
+#endif
 
 /* GLU 1.0 and 1.1 (IBM's on AIX 3) have the older tessellator: no new
    points where edges cross (such a face is not drawn), no normal
@@ -305,6 +326,13 @@ struct ed_ogl {
     int              nfaces;    /* faces() calls this frame */
     int              among;     /* the eye is inside a solid: no culling */
     ed_gvframe       fr;        /* the depths, from what shows */
+    double           push;      /* corners() moves the corners this far
+                                   back (PUSH) */
+#ifndef HAVE_OFFSET
+    double           view[32];  /* this frame's projection and view */
+    double           fview[32]; /* ... L_FACES's */
+    double           sview[32]; /* ... fseen's */
+#endif
     int              soft;
     int              smooth;    /* the tessellated polygon has colors */
     tvert           *tv;        /* one polygon's corners */
@@ -897,6 +925,10 @@ static void start(ed_ogl *g, const ed_pbatch *pb)
     glLoadMatrixd(v);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
+#ifndef HAVE_OFFSET
+    memcpy(g->view, p, sizeof p);
+    memcpy(g->view + 16, v, sizeof v);
+#endif
     g->state = DRAWING;
 }
 
@@ -949,6 +981,7 @@ static int corners(ed_ogl *g, const ed_pbatch *pb, int p, int k0,
                    int off0)
 {
     tvert *t;
+    ed_v3 q;
     int l, at, nidx = 0;
 
     for (l = 0; l < pb->nloop[p]; l++)
@@ -960,9 +993,12 @@ static int corners(ed_ogl *g, const ed_pbatch *pb, int p, int k0,
     }
     for (at = 0; at < nidx; at++) {
         t = &g->tv[at];
-        t->p[0] = pb->v[pb->idx[off0 + at]].x;
-        t->p[1] = pb->v[pb->idx[off0 + at]].y;
-        t->p[2] = pb->v[pb->idx[off0 + at]].z;
+        q = pb->v[pb->idx[off0 + at]];
+        if (g->push != 0.0)
+            q = ed_gv_pushed(&g->fr, g->push, q);
+        t->p[0] = q.x;
+        t->p[1] = q.y;
+        t->p[2] = q.z;
     }
     return nidx;
 }
@@ -1150,6 +1186,7 @@ static int build_faces(ed_ogl *g, const ed_pbatch *pb, unsigned long sky)
             continue;
         mr = pb->mrgb != NULL ? pb->mrgb + 2 * p : NULL;
         smooth = lit && (cls & ED_FC_SMOOTH) && pb->vn != NULL;
+        g->push = PUSH(g, pb, pl, k0, off0);
         triangles(g, pb, p, k0, off0, wp, smooth);
         if (lit && ((cls & ED_FC_FADED) != 0) != faded) {
             faded = !faded;
@@ -1173,6 +1210,7 @@ static int build_faces(ed_ogl *g, const ed_pbatch *pb, unsigned long sky)
         }
     }
     glEnd();
+    g->push = 0.0;
     if (faded)
         emission(sky, 0);
     glEndList();
@@ -1197,10 +1235,13 @@ static int list_faces(ed_ogl *g, const ed_pbatch *pb)
 
     if (g->lists == 0 || pb->key == 0 || pb->key == g->fbad || g->among)
         return 0;
-    if (pb->key != g->fkey || g->style != g->fstyle || sky != g->fsky) {
+    if (pb->key != g->fkey || g->style != g->fstyle || sky != g->fsky ||
+        !SAME_VIEW(g, g->fview)) {
         g->fkey = 0;
-        if (pb->key != g->fseen && g->uselist < 2) {
+        if ((pb->key != g->fseen || !SAME_VIEW(g, g->sview)) &&
+            g->uselist < 2) {
             g->fseen = pb->key;
+            KEEP_VIEW(g, g->sview);
             return 0;
         }
         if (!build_faces(g, pb, sky)) {
@@ -1210,6 +1251,7 @@ static int list_faces(ed_ogl *g, const ed_pbatch *pb)
         g->fkey = pb->key;
         g->fstyle = g->style;
         g->fsky = sky;
+        KEEP_VIEW(g, g->fview);
     }
     glFrontFace(ed_gv_ccw(g->cam) ? GL_CW : GL_CCW);
     glCullFace(GL_BACK);
@@ -1305,8 +1347,10 @@ void ed_og_faces(ed_ogl *g, const ed_pbatch *pb)
                   g->style == ED_STYLE_MONO);
         if (!smooth)
             color(ed_sw_face_rgb(pl, back, cls, g->style, mr));
+        g->push = PUSH(g, pb, pl, k0, off0);
         send_poly(g, pb, p, k0, off0, wp, smooth, mr, back, cls);
     }
+    g->push = 0.0;
     FACES_DONE();
 }
 

@@ -659,6 +659,12 @@ int ed_gv_edge_out(const ed_gvframe *f, const ed_lbatch *lb, int e)
 double ed_gv_push(const ed_gvframe *f, const double pl[4], const ed_v3 *v,
                   const int *idx, int n)
 {
+    return ed_gv_push_by(f, ED_GV_SLOPE, pl, v, idx, n);
+}
+
+double ed_gv_push_by(const ed_gvframe *f, double slope, const double pl[4],
+                     const ed_v3 *v, const int *idx, int n)
+{
     const ed_camera *c = f->c;
     const double *zz = f->z;
     double g = ABS(pl[0]) + ABS(pl[1]), zmax = 0.0, z, most, d;
@@ -671,7 +677,7 @@ double ed_gv_push(const ed_gvframe *f, const double pl[4], const ed_v3 *v,
         if (i == 0 || z > zmax)
             zmax = z;
     }
-    g *= ED_GV_SLOPE;
+    g *= slope;
     if (c->ortho) {
         /* a pixel is 1 / scale wide; the depth goes g / |pl[2]| of
            that; at most half of the way to the far end */

@@ -457,6 +457,7 @@ static void frames(const char *name, int n)
     int nout = 0, nhid = 0, npush = 0, nfull = 0, bad = 0, obad = 0;
     int ebad = 0, eout = 0, in, ia, ib, lbad = 0, nline = 0, lfull = 0;
     int nlong = 0, fbad = 0, nfast = 0, r, rbad = 0, nin = 0, ntight = 0;
+    int ngfull = 0;
     double onz, ofz;
     struct { float x, y, z, more[2]; } fp[32];
     float xyz[6];
@@ -611,6 +612,16 @@ static void frames(const char *name, int n)
                 nfull++;
             else
                 bad += want > got;      /* never more than that */
+            /* by ED_GV_GSLOPE pixels of it (IRIS GL, OpenGL 1.0): the
+               same pixels, less depth by that share of its slope */
+            t = ed_gv_push_by(&f, ED_GV_GSLOPE, pl, pb.v, pb.idx + off0,
+                              cnt);
+            npc(&c, m0, ed_gv_pushed(&f, t, q), b);
+            got = ED_GV_GSLOPE * (fabs(dx) + fabs(dy));
+            bad += fabs(a[0] - b[0]) > 1e-9 || fabs(a[1] - b[1]) > 1e-9 ||
+                   b[2] > a[2] + 1e-12 || a[2] - b[2] > got + 1e-12 + 1e-6 *
+                   got;
+            ngfull += fabs(a[2] - b[2] - got) <= 1e-6 * got + 1e-12;
             /* ... and still in front of the far end */
             for (i = 0, most = 1.0; i < cnt; i++) {
                 npc(&c, m0, ed_gv_pushed(&f, push, pb.v[pb.idx[off0 + i]]),
@@ -735,6 +746,7 @@ static void frames(const char *name, int n)
     ED_CHECK(obad == 0);
     ED_CHECK(ebad == 0);
     ED_CHECK(npush > 0 && nfull > npush / 2);
+    ED_CHECK(ngfull >= nfull);
     ED_CHECK(nout > 0 && eout > 0);
     ED_CHECK(lbad == 0 && nline > 0 && lfull > nline / 2 && nlong > 0);
     ED_CHECK(fbad == 0 && nfast > 0);
