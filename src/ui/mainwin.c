@@ -375,10 +375,13 @@ void ed_about(ed_app *a)
 /* ---- text with Latin-1 signs ---------------------------------------- */
 
 /* Is w's font ISO 8859-1?  HP VUE gives hp-roman8 fonts: they have no
-   superscript 2 or 3, and show a degree sign in place of the 3. */
+   superscript 2 or 3, and show a y with an accent and a degree sign in
+   their places.  The answer is kept for the font, not for all: a widget can have its
+   own font.  A widget without a font list (a menu) says nothing. */
 static int latin1(Widget w)
 {
-    static int known = -1;
+    static Font fid;            /* the font of the answer kept */
+    static int known = 1;
     XmFontList fl = NULL;
     XmFontContext fc;
     XmStringCharSet tag;
@@ -386,27 +389,31 @@ static int latin1(Widget w)
     unsigned long v;
     char *n, *p;
     Arg args[1];
+    int yes = 1;
 
-    if (known >= 0)
-        return known;
-    known = 1;
     XtSetArg(args[0], XmNfontList, &fl);
     XtGetValues(w, args, 1);
     if (fl == NULL || !XmFontListInitFontContext(&fc, fl))
-        return known;
+        return yes;
     if (XmFontListGetNextFont(fc, &tag, &fs)) {
-        if (fs != NULL && XGetFontProperty(fs, XA_FONT, &v)
-            && (n = XGetAtomName(XtDisplay(w), (Atom)v)) != NULL) {
-            for (p = n; *p != '\0'; p++)
-                *p = (char)tolower((unsigned char)*p);
-            p = strstr(n, "-iso8859-");
-            known = p != NULL && strcmp(p, "-iso8859-1") == 0;
-            XFree(n);
+        if (fs != NULL && fs->fid != 0 && fs->fid == fid) {
+            yes = known;
+        } else if (fs != NULL) {
+            if (XGetFontProperty(fs, XA_FONT, &v)
+                && (n = XGetAtomName(XtDisplay(w), (Atom)v)) != NULL) {
+                for (p = n; *p != '\0'; p++)
+                    *p = (char)tolower((unsigned char)*p);
+                p = strstr(n, "-iso8859-");
+                yes = p != NULL && strcmp(p, "-iso8859-1") == 0;
+                XFree(n);
+            }
+            fid = fs->fid;
+            known = yes;
         }
         XtFree(tag);
     }
     XmFontListFreeFontContext(fc);
-    return known;
+    return yes;
 }
 
 XmString ed_ui_xmstr(Widget w, const char *s)

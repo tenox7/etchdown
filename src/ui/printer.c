@@ -96,13 +96,15 @@ void ed_printer_menu(ed_app *a, Widget menu)
         ed_snprintf(label, sizeof label, a->res.printer_item, pr[i].name,
                     x, y, z);
         ed_snprintf(name, sizeof name, "printer%d", i);
-        s = ed_ui_xmstr(menu, label);
         n = 0;
-        XtSetArg(args[n], XmNlabelString, s); n++;
         XtSetArg(args[n], XmNindicatorType, XmONE_OF_MANY); n++;
         XtSetArg(args[n], XmNvisibleWhenOff, True); n++;
         XtSetArg(args[n], XmNuserData, (XtPointer)a); n++;
         items[i] = XmCreateToggleButton(menu, name, args, n);
+        /* the button has the font (the menu has none) */
+        s = ed_ui_xmstr(items[i], label);
+        XtSetArg(args[0], XmNlabelString, s);
+        XtSetValues(items[i], args, 1);
         XmStringFree(s);
         XtAddCallback(items[i], XmNvalueChangedCallback, chosen,
                       (XtPointer)(long)i);
