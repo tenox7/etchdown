@@ -191,6 +191,9 @@ struct ed_phigs {
     int              shown;     /* the structure posted to it, or 0 */
     int              next;      /* ... and the one a frame goes into */
     int              hatch;     /* a hatch style; 0: none */
+    int              looked;    /* look(): looked; 2: could not look */
+    int              fixc, fixr; /* copy column 1, row 1 to 0 (edge()) */
+    GC               gc;        /* ... with this */
     const ed_camera *cam;
     int              style;
     int              state;
@@ -351,6 +354,8 @@ static void ws_close(ed_phigs *p)
 
 static void free_ph(ed_phigs *p)
 {
+    if (p->gc != 0)
+        XFreeGC(p->dpy, p->gc);
     ed_free(p->pt);
     ed_free(p->rgb);
     ed_free(p->vl);
@@ -536,6 +541,9 @@ void ed_ph_info(ed_phigs *p, ed_sbuf *b)
                  t == PWODDX ? "the hidden buffer, then shown"
                              : "the window (one buffer)");
     ed_sb_printf(b, ROW "%d\n", "Hatch Style", p->hatch);
+    ed_sb_printf(b, ROW "%s\n", "Column 0, Row 0",
+                 p->fixc || p->fixr ? "the depth test skips them: copied"
+                 : p->looked == 1 ? "drawn" : "not looked at");
 }
 
 void ed_ph_close(ed_phigs *p)
@@ -605,6 +613,108 @@ static void int_colr(unsigned long rgb)
     pset_int_colr(&g);
 }
 
+static int ph_err;
+
+static int trap(Display *dpy, XErrorEvent *ev)
+{
+    ED_UNUSED(dpy);
+    ED_UNUSED(ev);
+    ph_err = 1;
+    return 0;
+}
+
+/* a pixel of the window; 0 with *ok cleared if it can't be had */
+static unsigned long pixel(ed_phigs *p, int x, int y, int *ok)
+{
+    XImage *im;
+    unsigned long v = 0;
+
+    im = ph_err ? NULL : XGetImage(p->dpy, p->win, x, y, 1, 1, AllPlanes,
+                                   ZPixmap);
+    if (im == NULL || ph_err)
+        *ok = 0;
+    else
+        v = XGetPixel(im, 0, 0);
+    if (im != NULL)
+        XDestroyImage(im);
+    return v;
+}
+
+/* Does the depth test leave the window's first column or its top row
+   out (fixc, fixr)?  HP's software z-buffer (HP-UX 9, the 712's 8-bit
+   board) does, for faces, though the workstation window takes them in:
+   the same face without the depth test is drawn there.  So fill all of
+   it with the test, and look; where it is left out, edge() copies the
+   next column or row into it after each frame.  Done at the first
+   frame that has the window on the screen. */
+static void look(ed_phigs *p)
+{
+    XWindowAttributes wa;
+    XGCValues gv;
+    Ppoint3 q[4];
+    Ppoint_list3 pl;
+    unsigned long mid, c0, c1, r0, r1;
+    int (*old)(Display *, XErrorEvent *);
+    int ok = 1, w = p->w, h = p->h;
+
+    if (!XGetWindowAttributes(p->dpy, p->win, &wa) ||
+        wa.map_state != IsViewable || w < 8 || h < 8)
+        return;                 /* the next frame */
+    p->looked = 2;
+    popen_struct(p->next);
+    pempty_struct(p->next);
+    pset_view_ind(V_SKY);
+    pset_hlhsr_id(0);
+    pset_int_style(PSTYLE_SOLID);
+    int_colr(0xFFFFFFUL);
+    q[0].x = q[3].x = q[0].y = q[1].y = -0.25f;
+    q[1].x = q[2].x = 1.25f;
+    q[2].y = q[3].y = (Pfloat)h / (Pfloat)w + 0.25f;
+    q[0].z = q[1].z = q[2].z = q[3].z = 0.5f;
+    pl.num_points = 4;
+    pl.points = q;
+    pfill_area3(&pl);
+    pclose_struct();
+    if (p->shown != 0)
+        punpost_struct(WS, p->shown);
+    ppost_struct(WS, p->next, 1.0f);
+    predraw_all_structs(WS, PFLAG_ALWAYS);
+    XSync(p->dpy, False);
+    ph_err = 0;
+    old = XSetErrorHandler(trap);
+    mid = pixel(p, w / 2, h / 2, &ok);
+    c0 = pixel(p, 0, h / 2, &ok);
+    c1 = pixel(p, 1, h / 2, &ok);
+    r0 = pixel(p, w / 2, 0, &ok);
+    r1 = pixel(p, w / 2, 1, &ok);
+    XSetErrorHandler(old);
+    punpost_struct(WS, p->next);
+    if (p->shown != 0)
+        ppost_struct(WS, p->shown, 1.0f);
+    if (!ok || mid == 0UL)
+        return;
+    p->looked = 1;
+    p->fixc = c1 == mid && c0 != mid;
+    p->fixr = r1 == mid && r0 != mid;
+    gv.graphics_exposures = False;
+    if ((p->fixc || p->fixr) && p->gc == 0)
+        p->gc = XCreateGC(p->dpy, p->win, GCGraphicsExposures, &gv);
+}
+
+/* after predraw_all_structs(): what look() found left out, from the
+   next column and row */
+static void edge(ed_phigs *p)
+{
+    if (p->gc == 0)
+        return;
+    if (p->fixc)
+        XCopyArea(p->dpy, p->win, p->win, p->gc, 1, 0, 1, (unsigned)p->h,
+                  0, 0);
+    if (p->fixr)
+        XCopyArea(p->dpy, p->win, p->win, p->gc, 0, 1, (unsigned)p->w, 1,
+                  0, 0);
+}
+
 void ed_ph_begin(ed_phigs *p, const ed_camera *c, int style)
 {
     if (p->state != IDLE)
@@ -612,6 +722,8 @@ void ed_ph_begin(ed_phigs *p, const ed_camera *c, int style)
     p->state = IDLE;
     if (!set_size(p, c->w, c->h))
         return;                 /* nothing is drawn */
+    if (!p->looked)
+        look(p);
     p->cam = c;
     p->style = style;
     p->nfaces = 0;
@@ -674,12 +786,15 @@ void ed_ph_end(ed_phigs *p)
     p->shown = p->next;
     p->next = p->next == S_A ? S_B : S_A;
     predraw_all_structs(WS, PFLAG_ALWAYS);
+    edge(p);
 }
 
 void ed_ph_redraw(ed_phigs *p)
 {
-    if (p->open && p->shown != 0)
+    if (p->open && p->shown != 0) {
         predraw_all_structs(WS, PFLAG_ALWAYS);
+        edge(p);
+    }
 }
 
 /* ---- faces --------------------------------------------------------- */

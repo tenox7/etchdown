@@ -183,6 +183,9 @@ struct ed_pex {
     PEXLookupTable   views;
     int              hatch;     /* a hatch style; 0: none */
     int              transp;    /* the server draws see-through faces */
+    int              looked;    /* look(): looked; 2: could not look */
+    int              fixc, fixr; /* copy column 1, row 1 to 0 (edge()) */
+    GC               gc;        /* ... with this */
     int              w, h;      /* the renderer's NPC box is for */
     const ed_camera *cam;
     int              style;
@@ -316,6 +319,8 @@ static void free_px(ed_pex *p)
         PEXFreeRenderer(p->dpy, p->rdr);
     if (p->views != 0)
         PEXFreeLookupTable(p->dpy, p->views);
+    if (p->gc != 0)
+        XFreeGC(p->dpy, p->gc);
     if (p->mb[0] != 0)
         XmbufDestroyBuffers(p->dpy, p->win);
     ed_free(p->pt);
@@ -558,6 +563,9 @@ void ed_px_info(ed_pex *p, ed_sbuf *b)
     ed_sb_printf(b, ROW "%s\n", "See-through Faces",
                  p->transp ? "PEX draws them" : "a hatch, or solid");
     ed_sb_printf(b, ROW "%d\n", "Hatch Style", p->hatch);
+    ed_sb_printf(b, ROW "%s\n", "Column 0, Row 0",
+                 p->fixc || p->fixr ? "the depth test skips them: copied"
+                 : p->looked == 1 ? "drawn" : "not looked at");
 
     XSync(p->dpy, False);
     px_err = 0;
@@ -694,10 +702,108 @@ static void start(ed_pex *p, const ed_pbatch *pb)
     p->state = DRAWING;
 }
 
+/* a pixel of the hidden buffer; 0 with *ok cleared if it can't be had */
+static unsigned long pixel(ed_pex *p, int x, int y, int *ok)
+{
+    XImage *im;
+    unsigned long v = 0;
+
+    im = px_err ? NULL : XGetImage(p->dpy, p->mb[p->back], x, y, 1, 1,
+                                   AllPlanes, ZPixmap);
+    if (im == NULL || px_err)
+        *ok = 0;
+    else
+        v = XGetPixel(im, 0, 0);
+    if (im != NULL)
+        XDestroyImage(im);
+    return v;
+}
+
+/* Does the depth test leave the window's first column or its top row
+   out (fixc, fixr)?  HP's software z-buffer (HP-UX 9, the 712's 8-bit
+   board) does, for faces, though the NPC box takes them in: the same
+   face without the depth test, and lines with it, are drawn there.
+   So fill all of the box with the test, and look; where it is left
+   out, edge() copies the next column or row into it after each frame.
+   Done at the first frame: the window shows by then.  w x h: the
+   view. */
+static void look(ed_pex *p, int w, int h)
+{
+    XGCValues gv;
+    PEXViewEntry ve;
+    PEXCoord pt[4];
+    PEXColor c;
+    Drawable d = p->mb[p->back];
+    unsigned long mid, c0, c1, r0, r1;
+    int (*old)(Display *, XErrorEvent *);
+    int i, ok = 1;
+    float top = (float)h / (float)w;
+
+    if (w < 8 || h < 8)
+        return;                 /* the next frame */
+    p->looked = 2;
+    gv.graphics_exposures = False;
+    if (p->gc == 0)
+        p->gc = XCreateGC(p->dpy, d, GCGraphicsExposures, &gv);
+    set_size(p, w, h);
+    memset(&ve, 0, sizeof ve);
+    ve.clip_flags = PEXClippingAll;
+    ve.clip_limits.max.x = 1.0f;
+    ve.clip_limits.max.y = top;
+    ve.clip_limits.max.z = 1.0f;
+    for (i = 0; i < 4; i++)
+        ve.orientation[i][i] = ve.mapping[i][i] = 1.0f;
+    XSync(p->dpy, False);
+    px_err = 0;
+    old = XSetErrorHandler(trap);
+    PEXSetTableEntries(p->dpy, p->views, 1, 1, PEXLUTView,
+                       (PEXPointer)&ve);
+    XSetForeground(p->dpy, p->gc, 0UL);
+    XFillRectangle(p->dpy, d, p->gc, 0, 0, (unsigned)w, (unsigned)h);
+    PEXBeginRendering(p->dpy, d, p->rdr);
+    PEXSetViewIndex(p->dpy, p->rdr, PEXOCRender, 1);
+    PEXSetInteriorStyle(p->dpy, p->rdr, PEXOCRender, PEXInteriorStyleSolid);
+    c.rgb.red = c.rgb.green = c.rgb.blue = 1.0f;
+    PEXSetSurfaceColor(p->dpy, p->rdr, PEXOCRender, PEXColorTypeRGB, &c);
+    pt[0].x = pt[3].x = pt[0].y = pt[1].y = -0.25f;
+    pt[1].x = pt[2].x = 1.25f;
+    pt[2].y = pt[3].y = top + 0.25f;
+    pt[0].z = pt[1].z = pt[2].z = pt[3].z = 0.5f;
+    PEXFillArea(p->dpy, p->rdr, PEXOCRender, PEXShapeConvex, True, 4, pt);
+    PEXEndRendering(p->dpy, p->rdr, True);
+    XSync(p->dpy, False);
+    mid = pixel(p, w / 2, h / 2, &ok);
+    c0 = pixel(p, 0, h / 2, &ok);
+    c1 = pixel(p, 1, h / 2, &ok);
+    r0 = pixel(p, w / 2, 0, &ok);
+    r1 = pixel(p, w / 2, 1, &ok);
+    XSetErrorHandler(old);
+    px_err = 0;
+    if (!ok || mid == 0UL)
+        return;
+    p->looked = 1;
+    p->fixc = c1 == mid && c0 != mid;
+    p->fixr = r1 == mid && r0 != mid;
+}
+
+/* after a frame: what look() found left out, from the next column and
+   row */
+static void edge(ed_pex *p)
+{
+    Drawable d = p->mb[p->back];
+
+    if (p->fixc)
+        XCopyArea(p->dpy, d, d, p->gc, 1, 0, 1, (unsigned)p->h, 0, 0);
+    if (p->fixr)
+        XCopyArea(p->dpy, d, d, p->gc, 0, 1, (unsigned)p->w, 1, 0, 0);
+}
+
 void ed_px_begin(ed_pex *p, const ed_camera *c, int style)
 {
     if (p->state == DRAWING)
         PEXEndRendering(p->dpy, p->rdr, False);
+    if (!p->looked)
+        look(p, c->w, c->h);    /* before the sky goes in */
     p->cam = c;
     p->style = style;
     p->nfaces = 0;
@@ -706,8 +812,10 @@ void ed_px_begin(ed_pex *p, const ed_camera *c, int style)
 
 void ed_px_end(ed_pex *p)
 {
-    if (p->state == DRAWING)
+    if (p->state == DRAWING) {
         PEXEndRendering(p->dpy, p->rdr, True);
+        edge(p);
+    }
     p->state = IDLE;
 }
 
