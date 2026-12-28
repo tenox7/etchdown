@@ -158,10 +158,12 @@ int  ed_md_rename(ed_model *m, int k, const char *name);
 int  ed_md_uses(const ed_model *m, int k);
 /* File > Import (STL): nt triangles (9 numbers each, mm, in the model's
    axes) as a new group in the open context, selected; with merge, the
-   faces of one plane that meet become one.  Returns ED_G_OK, ED_G_SHORT
-   (no triangle could be used) or ED_G_FAIL; *nfaces gets the faces. */
+   faces of one plane that meet become one.  With mesh, the group is a
+   mesh (ed_eset.mesh): the triangles as they are, not merged, their
+   shape not checked (Import as Mesh).  Returns ED_G_OK, ED_G_SHORT (no
+   triangle could be used) or ED_G_FAIL; *nfaces gets the faces. */
 int  ed_md_import_tris(ed_model *m, const double *tri, long nt, int merge,
-                       int *nfaces);
+                       int mesh, int *nfaces);
 /* Follow Me (UX_SPEC 9.5): face f swept along the path edges (one line
    of edges, open or closed; it starts at the end nearest the face).
    Returns ED_G_OK, ED_G_SHORT (nothing to do) or ED_G_FAIL (m->err). */

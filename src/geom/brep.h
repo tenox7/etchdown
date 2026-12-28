@@ -226,6 +226,9 @@ typedef struct ed_eset {
     ed_u32   op;        /* serial of the open journal */
     ed_u32   ver;       /* changes on every change: caches compare it */
     ed_ggrid grid;
+    int      mesh;      /* a mesh as a file had it (Import as Mesh): its
+                           faces may cross; only how its parts hang
+                           together is checked, not their shape */
 } ed_eset;
 
 #define ED_GVP(s, h) (((ed_gvert *)(s)->p[ED_GV].a) + (h))

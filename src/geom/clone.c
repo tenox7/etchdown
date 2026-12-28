@@ -152,6 +152,8 @@ int ed_g_clone(ed_eset *dst, ed_eset *src, const ed_h *edges, int ne,
         }
     if (all && ed_g_def(src) != NULL)
         ed_g_setdef(dst, ed_g_def(src)->name, ed_g_def(src)->fl);
+    if (all)
+        dst->mesh = src->mesh;
 #undef VMAP
     ed_free(vm);
     ed_free(em);

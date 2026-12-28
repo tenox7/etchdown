@@ -385,6 +385,7 @@ static String fallback[] = {
     "*fileWarning.dialogTitle: EtchDown",
     "*fileNote.dialogTitle: EtchDown",
     "*recover.dialogTitle: EtchDown",
+    "*importMesh.dialogTitle: EtchDown",
 
     "*menuBar.debug.labelString: Debug",
     "*menuBar.debug.mnemonic: D",
@@ -924,6 +925,20 @@ static XtResource resources[] = {
        "The file has no triangles that can be used."),
     ED_RS("fileImported", fs[ED_FS_IMPORTED],
        "Imported %s: %s triangles, %s faces, as a group."),
+    ED_RS("fileAskMesh", fs[ED_FS_ASK_MESH],
+       "%s cannot be imported as clean faces.\n"
+       "Some of its triangles cut through each other, face the\n"
+       "wrong way, or do not meet edge to edge.\n"
+       "(The first fault: %s.)\n\n"
+       "Import as Mesh: you get the triangles as the file has them,\n"
+       "in a group.  You can look at it, move, turn and scale it,\n"
+       "and export and print it.  Edits inside the group are not\n"
+       "checked and can break it.  Print Check shows what is wrong.\n\n"
+       "Cancel: nothing is imported."),
+    ED_RS("fileMeshYes", fs[ED_FS_MESH_YES], "Import as Mesh"),
+    ED_RS("fileMeshNo", fs[ED_FS_MESH_NO], "Cancel"),
+    ED_RS("fileImportedMesh", fs[ED_FS_IMPORTED_MESH],
+       "Imported %s as a mesh: %s triangles, %s faces, as a group."),
     ED_RS("objUnits", obj_units, "m"),
     ED_RS("objUpAxis", obj_up, "y"),
     ED_RS("stlFormat", stl_format, "binary"),

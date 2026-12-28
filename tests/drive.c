@@ -1086,8 +1086,8 @@ static int run(char *line)
         if (!QUIET)
             printf("  %s%s\n", k == ED_G_OK ? "done" : "refused: ", M.err);
     } else if (IS("import") && n >= 2) {
-        /* import FILE [raw]: STL, OBJ (meters, Y up) or 3MF as a group
-           (raw: triangles, not merged) */
+        /* import FILE [raw|mesh]: STL, OBJ (meters, Y up) or 3MF as a
+           group (raw: triangles, not merged; mesh: Import as Mesh) */
         char err[300], *data;
         size_t len;
         double *tri;
@@ -1106,7 +1106,9 @@ static int run(char *line)
                 if (!QUIET)
                     printf("  refused: %s\n", err);
             } else {
-                k = ed_md_import_tris(&M, tri, nt, n < 3, &nf);
+                k = ed_md_import_tris(&M, tri, nt, n < 3, n >= 3 &&
+                                      strcmp(tok[2], "mesh") == 0,
+                                      &nf);
                 C.refused = k != ED_G_OK;
                 if (!QUIET)
                     printf("  %ld triangles, %d faces\n", nt, nf);

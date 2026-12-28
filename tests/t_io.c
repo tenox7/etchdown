@@ -283,7 +283,7 @@ static void t_bad(void)
 
     bad("", 1);
     bad("hello\n", 1);
-    bad("ETCHDOWN 2\n", 1);
+    bad("ETCHDOWN 3\n", 1);
     bad("ETCHDOWN 1\nv 1 0 0 0\ne 1 2\n", 3);
     bad("ETCHDOWN 1\nv 1 0 0 x\n", 2);
     bad("ETCHDOWN 1\nv 1 0 0 0\nv 1 1 0 0\n", 3);
@@ -811,7 +811,7 @@ static void t_stlin(void)
         nt = ed_stl_parse(b.s, b.n, &tri, err, sizeof err);
         ED_CHECK(nt == x.nt);
         ed_md_init(&m2);
-        ED_CHECK(ed_md_import_tris(&m2, tri, nt, 1, &nf) == ED_G_OK);
+        ED_CHECK(ed_md_import_tris(&m2, tri, nt, 1, 0, &nf) == ED_G_OK);
         /* 6 box faces, 26 of the cylinder; its 24 side edges soft */
         ED_CHECK(nf == 32);
         ED_CHECK(ed_g_count(&m2.s, ED_GI) == 1 && m2.nsel == 1);
@@ -836,7 +836,7 @@ static void t_stlin(void)
         ed_md_undo(&m2);
         ED_CHECK(ed_g_count(&m2.s, ED_GI) == 0);
         /* without the merge: the triangles */
-        ED_CHECK(ed_md_import_tris(&m2, tri, nt, 0, &nf) == ED_G_OK);
+        ED_CHECK(ed_md_import_tris(&m2, tri, nt, 0, 0, &nf) == ED_G_OK);
         ED_CHECK(nf == x.nt);
         ed_free(tri);
         ed_md_free(&m2);
@@ -885,9 +885,59 @@ static void t_stlin(void)
         nt = ed_stl_parse((const char *)bin, sizeof bin, &tri, err,
                           sizeof err);
         /* the triangle 0,0,0 5,0,0 0,5,0: one face */
-        ED_CHECK(ed_md_import_tris(&m, tri, nt, 1, &nf) == ED_G_OK &&
+        ED_CHECK(ed_md_import_tris(&m, tri, nt, 1, 0, &nf) == ED_G_OK &&
                  nf == 1);
         ed_free(tri);
+        ed_md_free(&m);
+    }
+    /* two triangles whose edges cross: refused as faces, taken as a
+       mesh; the mesh is saved and read back as one */
+    {
+        static const double t3[18] = {
+            0, 0, 0, 10, 0, 0, 0, 10, 0,
+            -2, 2, 0, 6, -2, 0, 6, 6, 0
+        };
+        ed_model m2;
+        ed_etdinfo inf;
+        ed_camera cam;
+        int k, i, n = 0;
+
+        ed_md_init(&m);
+        ED_CHECK(ed_md_import_tris(&m, t3, 2, 1, 0, &nf) == ED_G_FAIL);
+        ED_CHECK(ed_g_count(&m.s, ED_GI) == 0);
+        ED_CHECK(ed_md_import_tris(&m, t3, 2, 0, 1, &nf) == ED_G_OK &&
+                 nf == 2);
+        k = (int)ED_GIP(&m.s, first(&m.s, ED_GI))->def;
+        ED_CHECK(m.sets[k]->mesh == 1);
+        ED_CHECK(ed_g_validate(m.sets[k], err, sizeof err) == 0);
+        /* the model's own set stays checked */
+        ED_CHECK(m.s.mesh == 0);
+        memset(&cam, 0, sizeof cam);
+        cam.dist = 100.0;
+        cam.fov = 0.6;
+        ed_sb_init(&b);
+        ed_etd_write(&m, &cam, &b);
+        ED_CHECK(strstr(b.s, "\nmesh\n") != NULL);
+        /* format 2 with a mesh, so older versions refuse it */
+        ED_CHECK(strncmp(b.s, "ETCHDOWN 2\n", 11) == 0);
+        ed_md_init(&m2);
+        ED_CHECK(ed_etd_read(&m2, b.s, b.n, &inf));
+        for (i = 0; i < m2.nsets; i++)
+            n += m2.sets[i]->mesh;
+        ED_CHECK(n == 1);
+        ed_md_free(&m2);
+        /* without a mesh: format 1, as before */
+        ed_md_undo(&m);
+        ed_sb_free(&b);
+        ed_sb_init(&b);
+        ed_etd_write(&m, &cam, &b);
+        ED_CHECK(strncmp(b.s, "ETCHDOWN 1\n", 11) == 0);
+        /* "mesh" takes nothing more */
+        ed_md_init(&m2);
+        ED_CHECK(!ed_etd_read(&m2, "etchdown 1\nmesh x\n", 18, &inf) &&
+                 inf.err[0] != '\0');
+        ed_md_free(&m2);
+        ed_sb_free(&b);
         ed_md_free(&m);
     }
 }

@@ -135,6 +135,8 @@ static void write_set(ed_model *m, int k, int id, const int *fid,
         ed_sb_printf(b, "def %s %s\n", (d->fl & ED_DEF_COMP) ? "component" :
                      "group", nm);
     }
+    if (s->mesh)
+        ed_sb_printf(b, "mesh\n");
     vid = (ed_h *)ed_calloc((size_t)ED_GN(s, ED_GV) + 1, sizeof(ed_h));
     uid = (ed_h *)ed_calloc((size_t)ED_GN(s, ED_GU) + 1, sizeof(ed_h));
     for (n = 0, i = 1; i < ED_GN(s, ED_GV); i++) {
@@ -276,7 +278,7 @@ static void write_set(ed_model *m, int k, int id, const int *fid,
 
 void ed_etd_write(ed_model *m, const ed_camera *cam, ed_sbuf *b)
 {
-    int *fid, *order, *tid, *mid, no = 0, k, i, d;
+    int *fid, *order, *tid, *mid, no = 0, k, i, d, fmt;
     ed_eset *s;
 
     /* the sets the model uses, from the root down: file ids in order */
@@ -299,7 +301,11 @@ void ed_etd_write(ed_model *m, const ed_camera *cam, ed_sbuf *b)
         }
     }
 
-    ed_sb_printf(b, "ETCHDOWN %d\n", ED_ETD_FORMAT);
+    /* format 1 but for a mesh (2): older versions read the rest */
+    for (fmt = 1, k = 0; k < no; k++)
+        if (set_of(m, order[k])->mesh)
+            fmt = 2;
+    ed_sb_printf(b, "ETCHDOWN %d\n", fmt);
     ed_sb_printf(b, "# EtchDown %s model: text, one record a line\n",
                  ED_VERSION);
     ed_sb_printf(b, "units %s %d\n", m->units >= 0 && m->units <=
@@ -750,6 +756,15 @@ static int r_def(rd *R)
     return 1;
 }
 
+/* mesh: the set is a mesh (ed_eset.mesh) */
+static int r_mesh(rd *R)
+{
+    if (R->nt != 1)
+        return fail(R, "\"mesh\" takes nothing more", NULL);
+    cur_set(R)->mesh = 1;
+    return 1;
+}
+
 /* "tag N hidden|shown NAME", before "sets" */
 static int r_tag(rd *R)
 {
@@ -1004,6 +1019,8 @@ static int parse(ed_model *m, const char *text, size_t len, ed_etdinfo *inf)
             ok = r_set(&R);
         } else if (strcmp(w, "def") == 0) {
             ok = r_def(&R);
+        } else if (strcmp(w, "mesh") == 0) {
+            ok = r_mesh(&R);
         } else if (strcmp(w, "tag") == 0) {
             ok = r_tag(&R);
         } else if (strcmp(w, "material") == 0) {

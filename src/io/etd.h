@@ -24,6 +24,8 @@
  *                                  a point, the normal; "active": it
  *                                  cuts the picture
  *   i set 1 m00 .. m23 hidden      instance of set 1: 3 x 4 transform
+ *   mesh                           the set is a mesh (Import as Mesh):
+ *                                  its shape is not checked; format 2
  *   end
  *
  * Edges a face needs but the file lacks are made.  Unknown records are
@@ -37,7 +39,7 @@
 #include "doc/model.h"
 #include "view/camera.h"
 
-#define ED_ETD_FORMAT 1
+#define ED_ETD_FORMAT 2         /* 2: a set may be a mesh */
 
 typedef struct {
     int       has_cam;      /* the file held a camera: in cam */

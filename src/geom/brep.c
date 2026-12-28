@@ -101,6 +101,7 @@ void ed_g_freeze(ed_eset *dst, const ed_eset *src)
     ed_g_free(dst);
     dst->tol = src->tol;
     dst->ver = src->ver;
+    dst->mesh = src->mesh;
     for (k = 0; k < ED_GKINDS; k++) {
         d = &dst->p[k];
         p = &src->p[k];

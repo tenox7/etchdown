@@ -15,6 +15,8 @@ static void usage(void)
 {
     /* two strings: C89 compilers need only take 509 characters */
     printf("usage: etchdown [options] [X toolkit options] [model.etd]\n"
+           "  -import <file>  import an STL, OBJ or 3MF file (again for\n"
+           "                  more files)\n"
            "  -scene <name>   test scene: cube, stairs, stress, house,\n"
            "                  village, castle, chess, vase or gears\n"
            "  -units <u>      display units: mm cm m in ft\n"
@@ -105,6 +107,11 @@ int main(int argc, char **argv)
             ed_og_prefer(1);
         } else if (strcmp(argv[i], "-units") == 0 && i + 1 < argc) {
             app.units = argv[++i];
+        } else if (strcmp(argv[i], "-import") == 0 && i + 1 < argc) {
+            if (app.imports == NULL)
+                app.imports = (char **)ed_malloc((size_t)argc *
+                                                 sizeof(char *));
+            app.imports[app.nimports++] = argv[++i];
         } else if (strcmp(argv[i], "-validate") == 0) {
             app.checks = 1;
         } else if (strcmp(argv[i], "-v") == 0) {
@@ -164,9 +171,12 @@ int main(int argc, char **argv)
         else
             ed_strlcpy(app.path, app.open, sizeof app.path);
     }
+    for (i = 0; i < app.nimports; i++)
+        ed_file_import_path(&app, app.imports[i]);
     ed_menus_refresh(&app);
     ed_autosave_start(&app);
     ed_app_run(&app);
     ed_app_close(&app);
+    ed_free(app.imports);
     return 0;
 }

@@ -776,15 +776,17 @@ static int check(ed_eset *s, const ed_jrnl *j, char *msg, int msz)
         }
     }
     emk = (int *)ed_calloc((size_t)ED_GN(s, ED_GE) + 1, sizeof(int));
-    n = ED_GN(s, ED_GF);
+    /* the shapes: faces flat and the right way round, edges and
+       vertices apart; not in a mesh, which may have it otherwise */
+    n = s->mesh ? 0 : ED_GN(s, ED_GF);
     for (k = 1; !r && k < n; k++)
         if (alive(s, ED_GF, (ed_h)k) && (tf == NULL || tf[k]))
             r = face_ok(&V, (ed_h)k, emk, ++ser);
-    n = ED_GN(s, ED_GE);
+    n = s->mesh ? 0 : ED_GN(s, ED_GE);
     for (k = 1; !r && k < n; k++)
         if (alive(s, ED_GE, (ed_h)k) && (te == NULL || te[k]))
             r = sides_ok(&V, (ed_h)k) || ee_ok(&V, (ed_h)k, rr);
-    n = ED_GN(s, ED_GV);
+    n = s->mesh ? 0 : ED_GN(s, ED_GV);
     for (k = 1; !r && k < n; k++)
         if (alive(s, ED_GV, (ed_h)k) && (tv == NULL || tv[k]))
             r = vv_ok(&V, (ed_h)k, rr) ||

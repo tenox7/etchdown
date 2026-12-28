@@ -1095,7 +1095,7 @@ static int flat_edge(ed_eset *s, ed_h e)
 }
 
 int ed_md_import_tris(ed_model *m, const double *tri, long nt, int merge,
-                      int *nfaces)
+                      int mesh, int *nfaces)
 {
     ed_eset *s;
     ed_hvec flat;
@@ -1110,6 +1110,9 @@ int ed_md_import_tris(ed_model *m, const double *tri, long nt, int merge,
     ed_md_begin(m, "Import");
     k = ed_md_newset(m);
     s = m->sets[k];
+    s->mesh = mesh != 0;
+    if (mesh)
+        merge = 0;
     for (i = 0; i < nt; i++) {
         for (j = 0; j < 3; j++)
             q[j] = ed_v3_make(tri[i * 9 + j * 3], tri[i * 9 + j * 3 + 1],

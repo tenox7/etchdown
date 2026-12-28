@@ -28,7 +28,8 @@ enum { ED_FS_UNTITLED, ED_FS_TITLE, ED_FS_MODIFIED, ED_FS_ASK_SAVE,
        ED_FS_AS_FAIL, ED_FS_NOTHING_SEL, ED_FS_T_3MF, ED_FS_T_IMPORT,
        ED_FS_CANT_IMPORT, ED_FS_NO_TRIS, ED_FS_IMPORTED, ED_FS_PC_ANYWAY,
        ED_FS_PC_NOTHING, ED_FS_PC_SUM, ED_FS_T_IMPOBJ, ED_FS_T_IMP3MF,
-       ED_FS_T_GLTF,
+       ED_FS_T_GLTF, ED_FS_ASK_MESH, ED_FS_MESH_YES, ED_FS_MESH_NO,
+       ED_FS_IMPORTED_MESH,
        ED_FS_PC_KIND,                   /* one per ED_PC_*, with a %s */
        ED_FS_COUNT = ED_FS_PC_KIND + ED_PC_KINDS };
 
@@ -191,6 +192,8 @@ typedef struct ed_app {
     int          checks;    /* -validate: check the whole model each op */
     const char  *units;     /* -units */
     const char  *open;      /* a file named on the command line */
+    char       **imports;   /* -import FILE (may be given again) */
+    int          nimports;
 
     char         path[1024];    /* the model's file; "" untitled */
     long         saved;         /* ed_un_state when last saved */
@@ -306,6 +309,7 @@ int  ed_file_save_as(ed_app *a);
 void ed_file_export(ed_app *a, int fmt);    /* 0 STL, 1 OBJ, 2 3MF,
                                                3 glTF */
 void ed_file_import(ed_app *a, int fmt);    /* 0 STL, 1 OBJ, 2 3MF */
+int  ed_file_import_path(ed_app *a, const char *path); /* 1: in */
 void ed_file_print_check(ed_app *a);        /* Tools > Print Check */
 int  ed_file_keep(ed_app *a);           /* before the model goes: 1 go on
                                            (saved, or the user lets the

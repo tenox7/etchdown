@@ -216,6 +216,31 @@ static int recover_discard(ed_app *a, const char *text)
     return answer == 1;
 }
 
+/* Import as Mesh or Cancel: 1 as a mesh. */
+static int mesh_cancel(ed_app *a, const char *text)
+{
+    static Widget dlg;
+    XmString y, n;
+    Arg args[2];
+
+    if (dlg == NULL) {
+        dlg = modal(a, "importMesh", XmCreateQuestionDialog);
+        y = XmStringCreateLocalized(RES(a, ED_FS_MESH_YES));
+        n = XmStringCreateLocalized(RES(a, ED_FS_MESH_NO));
+        XtSetArg(args[0], XmNokLabelString, y);
+        XtSetArg(args[1], XmNcancelLabelString, n);
+        XtSetValues(dlg, args, 2);
+        XmStringFree(y);
+        XmStringFree(n);
+    }
+    set_message(dlg, text);
+    answer = 0;
+    XtManageChild(dlg);
+    wait_answer(a);
+    XtUnmanageChild(dlg);
+    return answer == 1;
+}
+
 /* ---- choosing a file -------------------------------------------------- */
 
 static char chosen[1024], last_dir[1024];
@@ -527,21 +552,78 @@ static double mm_of(const char *u)
     return 1000.0;
 }
 
-/* File > Import: STL, OBJ or 3MF, as a group.  The file's own bytes say
-   what it is (a 3MF chosen as STL is read as 3MF).  An OBJ has the
-   units and the up axis that the OBJ export writes (objUnits, objUp). */
+/* Import a file: STL, OBJ or 3MF, as a group.  The file's own bytes
+   say what it is (a 3MF named .stl is read as 3MF).  An OBJ has the
+   units and the up axis that the OBJ export writes (objUnits, objUp).
+   File > Import and "etchdown -import FILE". */
+int ed_file_import_path(ed_app *a, const char *path)
+{
+    char err[600], msg[1300], num[32], num2[32];
+    char *data;
+    size_t len;
+    double *tri;
+    long nt;
+    int rc, nf, mesh;
+
+    if (a->model.un.open)
+        ed_vp_stop(a->vp);
+    if (!ed_file_read(path, &data, &len, err, sizeof err)) {
+        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT), err);
+        tell(a, 0, msg);
+        return 0;
+    }
+    nt = ed_mesh_parse(data, len, path, mm_of(a->res.obj_units),
+                       a->res.obj_up == NULL || a->res.obj_up[0] != 'z',
+                       &tri, err, sizeof err);
+    ed_free(data);
+    if (nt < 0) {
+        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT), err);
+        tell(a, 0, msg);
+        return 0;
+    }
+    rc = ed_md_import_tris(&a->model, tri, nt, 1, 0, &nf);
+    mesh = 0;
+    if (rc == ED_G_FAIL) {
+        /* not clean faces: as a mesh, if the user wants it so */
+        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_ASK_MESH),
+                    ed_basename(path), a->model.err);
+        a->model.err[0] = '\0';
+        if (!mesh_cancel(a, msg)) {
+            ed_free(tri);
+            return 0;
+        }
+        rc = ed_md_import_tris(&a->model, tri, nt, 0, 1, &nf);
+        mesh = 1;
+    }
+    ed_free(tri);
+    if (rc != ED_G_OK) {
+        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT),
+                    rc == ED_G_SHORT ? RES(a, ED_FS_NO_TRIS) :
+                    a->model.err);
+        a->model.err[0] = '\0';
+        tell(a, 0, msg);
+        return 0;
+    }
+    ed_md_notify(&a->model);
+    ed_vp_command(a->vp, ED_VC_EXTENTS, 0);
+    ed_vp_changed(a->vp);
+    ed_snprintf(num, sizeof num, "%ld", nt);
+    ed_snprintf(num2, sizeof num2, "%d", nf);
+    ed_snprintf(msg, sizeof msg,
+                RES(a, mesh ? ED_FS_IMPORTED_MESH : ED_FS_IMPORTED),
+                ed_basename(path), num, num2);
+    ed_app_hint(a, msg);
+    return 1;
+}
+
+/* File > Import > STL, OBJ, 3MF: a file box, then the file */
 void ed_file_import(ed_app *a, int fmt)
 {
     static const char *const exts[3] = { ".stl", ".obj", ".3mf" };
     static const int titles[3] = { ED_FS_T_IMPORT, ED_FS_T_IMPOBJ,
                                    ED_FS_T_IMP3MF };
     static char dir[1024];
-    char path[1024], err[600], msg[1300], num[32], num2[32];
-    char *data;
-    size_t len;
-    double *tri;
-    long nt;
-    int rc, nf;
+    char path[1024];
 
     if (a->model.un.open)
         ed_vp_stop(a->vp);
@@ -551,38 +633,7 @@ void ed_file_import(ed_app *a, int fmt)
                 NULL))
         return;
     dir_of(path, dir, sizeof dir);
-    if (!ed_file_read(path, &data, &len, err, sizeof err)) {
-        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT), err);
-        tell(a, 0, msg);
-        return;
-    }
-    nt = ed_mesh_parse(data, len, path, mm_of(a->res.obj_units),
-                       a->res.obj_up == NULL || a->res.obj_up[0] != 'z',
-                       &tri, err, sizeof err);
-    ed_free(data);
-    if (nt < 0) {
-        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT), err);
-        tell(a, 0, msg);
-        return;
-    }
-    rc = ed_md_import_tris(&a->model, tri, nt, 1, &nf);
-    ed_free(tri);
-    if (rc != ED_G_OK) {
-        ed_snprintf(msg, sizeof msg, RES(a, ED_FS_CANT_IMPORT),
-                    rc == ED_G_SHORT ? RES(a, ED_FS_NO_TRIS) :
-                    a->model.err);
-        a->model.err[0] = '\0';
-        tell(a, 0, msg);
-        return;
-    }
-    ed_md_notify(&a->model);
-    ed_vp_command(a->vp, ED_VC_EXTENTS, 0);
-    ed_vp_changed(a->vp);
-    ed_snprintf(num, sizeof num, "%ld", nt);
-    ed_snprintf(num2, sizeof num2, "%d", nf);
-    ed_snprintf(msg, sizeof msg, RES(a, ED_FS_IMPORTED), ed_basename(path),
-                num, num2);
-    ed_app_hint(a, msg);
+    ed_file_import_path(a, path);
 }
 
 static int save_to(ed_app *a, const char *path)
